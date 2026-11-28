@@ -3,13 +3,14 @@
 Values fixed by the proposal are final.
 Values marked PLACEHOLDER are dummies until Anjali delivers the DataSF fits.
 """
+from pathlib import Path
 
 # ---------------------------------------------------------------------------
 # Map (fixed by proposal)
 # ---------------------------------------------------------------------------
-GRID_SIZE = 16                # 16 x 16 intersections
 BLOCK_MILES = 1 / 8           # 2 x 2 mi city
-MAIN_ROAD_EVERY = 4           # every 4th row/col is a main road
+ZONE_BLOCKS = 4                # equity-metric zones are 4 x 4 blocks (16 zones on 16 x 16)
+DEFAULT_MAP = Path(__file__).resolve().parent / "maps" / "default.tmj"   # used when DispatchEnv(maps=None)
 
 # Road speeds in mph                                      # PLACEHOLDER
 ROAD_SPEED_MPH = {
@@ -21,9 +22,8 @@ ROAD_SPEED_MPH = {
 # ---------------------------------------------------------------------------
 # Fleet (fixed by proposal)
 # ---------------------------------------------------------------------------
-N_UNITS = 6
+V1_N_UNITS = 6
 N_POSTS = 4
-N_HOSPITALS = 2               # proposal allows 1-2; per-map override later
 
 UNIT_STATES = ["IDLE_AT_POST", "EN_ROUTE", "ON_SCENE",
                "TRANSPORTING", "UNLOADING", "RETURNING"]   # one-hot order in obs
@@ -32,6 +32,7 @@ UNIT_STATES = ["IDLE_AT_POST", "EN_ROUTE", "ON_SCENE",
 # Severity tiers
 # ---------------------------------------------------------------------------
 SEVERITIES = ["critical", "urgent", "non_urgent"]   # index 0, 1, 2
+CRITICAL = SEVERITIES.index("critical")             # HOLD mask rule for critical calls
 
 SEVERITY_SHARES = [0.20, 0.40, 0.40]                # PLACEHOLDER (pi_s)
 TRANSPORT_PROB = [0.80, 0.60, 0.30]                 # PLACEHOLDER (p_s)
@@ -51,10 +52,12 @@ HOURLY_WEIGHTS = [w / _mean for w in HOURLY_WEIGHTS]
 
 # Mean calls per hour for each target utilization.        # PLACEHOLDER
 # Real values come from calibrating closest-unit dispatch to 40/60/80% busy.
+# Calibrated Nov 27 on default.tmj, 12 h episodes, placeholder service times: closest-unit busy
+# fraction over hours 1-12 lands near 40 / 60 / 80%. Recalibrate when maps or service times change.
 LAMBDA_BAR = {
-    0.4: 3.6,
-    0.6: 5.4,
-    0.8: 7.2,
+    0.4: 3.5,
+    0.6: 5.0,
+    0.8: 7.4,
 }
 
 # ---------------------------------------------------------------------------
@@ -64,13 +67,13 @@ TURNOUT_S = 60                # fixed by proposal
 
 # Lognormal: (median_s, sigma of underlying normal)        # PLACEHOLDER
 ON_SCENE_LOGNORMAL = (900.0, 0.5)
-UNLOAD_LOGNORMAL = (1200.0, 0.5)
+UNLOAD_LOGNORMAL = (2100.0, 0.5)    # 35 min: SF average offload alone is ~35 min (SFFD Fire Commission EMS reports, 2026)
 
 # ---------------------------------------------------------------------------
 # Reward (fixed by proposal), indexed by severity
 # ---------------------------------------------------------------------------
 REWARD_W = [3.0, 1.5, 0.5]          # importance weight w_s
-REWARD_TAU = [300, 300, 600]        # on-time target tau_s (s)
+REWARD_TAU = [270, 600, 1200]       # on-time target tau_s (s)
 REWARD_SIGMA = [60, 120, 300]       # lateness scale sigma_s (s)
 REWARD_K = [2, 2, 1]                # lateness exponent k_s
 REWARD_LATE_CAP = 10.0
@@ -78,18 +81,12 @@ REWARD_LATE_CAP = 10.0
 # ---------------------------------------------------------------------------
 # Episode (fixed by proposal)
 # ---------------------------------------------------------------------------
-EPISODE_HOURS = 6             # arrivals stop after this, then drain the queue
+EPISODE_HOURS = 12            # arrivals stop after this, then drain the queue (proposal: 6; changed Nov 27)
 
 # ---------------------------------------------------------------------------
 # Agent interface (fixed by proposal)
 # ---------------------------------------------------------------------------
-N_ACTIONS = N_UNITS + 1       # send unit 0-5, or HOLD
-HOLD_ACTION = N_UNITS
+N_ACTIONS = V1_N_UNITS + 1    # send unit 0-5, or HOLD
+HOLD_ACTION = V1_N_UNITS
 TIME_NORM_S = 240.0           # observation times divided by this
 HOLD_ADVANTAGE_S = 30         # busy unit must beat best free unit by this
-CALL_RATE_WINDOW_S = 3600     # observed-rate moving average window
-
-# ---------------------------------------------------------------------------
-# Misc
-# ---------------------------------------------------------------------------
-DEFAULT_SEED = 0

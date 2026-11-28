@@ -1,4 +1,3 @@
 numpy
 gymnasium
 matplotlib
-pytest

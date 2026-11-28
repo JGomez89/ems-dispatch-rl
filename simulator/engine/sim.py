@@ -2,17 +2,28 @@
 import heapq
 import math
 from dataclasses import dataclass, field
+from statistics import NormalDist
 
 import numpy as np
 
 from simulator import simulator_config as cfg
 
 IDLE, EN_ROUTE, ON_SCENE, TRANSPORTING, UNLOADING, RETURNING = range(6)   # cfg.UNIT_STATES order
-FREE = (IDLE, RETURNING)                                 # dispatchable
+FREE = (IDLE, RETURNING)                                 # dispatchable in v1 (see Sim.can_dispatch)
 BUSY = (EN_ROUTE, ON_SCENE, TRANSPORTING, UNLOADING)     # will be freed later
 HOLD = cfg.HOLD_ACTION
 MED_SCENE, SIG_SCENE = cfg.ON_SCENE_LOGNORMAL
 MED_UNLOAD, SIG_UNLOAD = cfg.UNLOAD_LOGNORMAL
+_N01 = NormalDist()
+
+
+def remaining(median, sigma, elapsed):
+    """Median remaining duration of a lognormal phase that has already run `elapsed` s (= median at 0)."""
+    if elapsed <= 0:
+        return median
+    surv = 1 - _N01.cdf(math.log(elapsed / median) / sigma)
+    q = min(1 - 0.5 * surv, 1 - 1e-12)
+    return median * math.exp(sigma * _N01.inv_cdf(q)) - elapsed
 
 
 @dataclass(eq=False)
@@ -50,6 +61,7 @@ class Sim:
         self.now = 0.0
         self.units = [Unit(i, city.posts[p], city.posts[p]) for i, p in enumerate(city.unit_posts)]
         self.queue, self.credited, self.log = [], [], []
+        self.trace = []   # (unit_id, t_start, timetable, arrive_event, call_id) per drive, for utils/render_env.py replays
         self.events, self._seq = [], 0
         self.calls = self._gen_calls(np.random.default_rng(seed))
         for c in self.calls:
@@ -94,7 +106,7 @@ class Sim:
             call = obj if unit is None else obj.call
             self.log.append((t, kind, unit and unit.id, call and call.id))
             if kind == "CALL_ARRIVAL":
-                if any(u.state in FREE for u in self.units):
+                if any(self.can_dispatch(u, obj) for u in self.units):
                     return obj
                 self.queue.append(obj)
             elif kind == "UNIT_ARRIVES_SCENE":
@@ -125,7 +137,7 @@ class Sim:
             self.queue.append(call)
             return
         u = self.units[action]
-        assert u.state in FREE, f"unit {action} is busy"
+        assert self.can_dispatch(u, call), f"unit {action} cannot take call {call.id}"
         self._assign(u, call, *self.position(u))
 
     def pop_credited(self):
@@ -135,6 +147,7 @@ class Sim:
     def _drive(self, u, src, t0, dst, arrive_event):
         u.drive_id += 1
         u.timetable = [(v, t0 + self.city.T[src, v]) for v in self.city.path(src, dst)]
+        self.trace.append((u.id, self.now, u.timetable, arrive_event, u.call and u.call.id))
         self._push(u.timetable[-1][1], arrive_event, u, u.drive_id)
 
     def _assign(self, u, call, src, t0):
@@ -153,6 +166,10 @@ class Sim:
             self._drive(u, u.node, self.now, u.post, "ARRIVE_POST")
 
     # ---- queries the env builds observations from ------------------------
+    def can_dispatch(self, u, call):
+        """The one dispatch-legality rule. v1: idle or returning. Redirect stretch: EN_ROUTE to a strictly more severe call."""
+        return u.state in FREE
+
     def position(self, u):
         """(node, time) a free unit can start a new route from. Mid-drive: finish the current edge."""
         if u.state == IDLE:
@@ -160,15 +177,21 @@ class Sim:
         return next((v, t) for v, t in u.timetable if t >= self.now)
 
     def outcomes(self, u, true=False):
-        """[(prob, time_until_free, node_freed_at)] for a busy unit. Expected uses medians and p_s."""
+        """[(prob, time_until_free, node_freed_at)] for a busy unit. Expected: known legs, the median remaining
+        on-scene/unload time given time already spent (remaining()), and p_s until the transport outcome is known.
+        The one estimator behind ETA, time_to_free, the HOLD mask and closest_road."""
         if u.state in FREE:
             return [(1.0, 0.0, u.node)]
         c, now, T = u.call, self.now, self.city.T
         scene = c.on_scene if true else MED_SCENE
         unload = c.unload if true else MED_UNLOAD
         if u.state in (EN_ROUTE, ON_SCENE):
-            left = (u.timetable[-1][1] - now + scene) if u.state == EN_ROUTE \
-                else max(0.0, u.phase_start + scene - now)   # shortcut: median not conditioned on elapsed time
+            if u.state == EN_ROUTE:
+                left = u.timetable[-1][1] - now + scene
+            elif true:
+                left = max(0.0, u.phase_start + scene - now)
+            else:
+                left = remaining(MED_SCENE, SIG_SCENE, now - u.phase_start)
             with_t = (left + T[c.node, c.hospital] + unload, c.hospital)
             if true:
                 return [(1.0, *with_t)] if c.transport else [(1.0, left, c.node)]
@@ -176,7 +199,8 @@ class Sim:
             return [(1 - p, left, c.node), (p, *with_t)]
         if u.state == TRANSPORTING:
             return [(1.0, u.timetable[-1][1] - now + unload, c.hospital)]
-        return [(1.0, max(0.0, u.phase_start + unload - now), c.hospital)]   # UNLOADING
+        left = max(0.0, u.phase_start + unload - now) if true else remaining(MED_UNLOAD, SIG_UNLOAD, now - u.phase_start)
+        return [(1.0, left, c.hospital)]   # UNLOADING
 
     def time_to_free(self, u, true=False):
         return sum(p * t for p, t, _ in self.outcomes(u, true))
@@ -189,15 +213,24 @@ class Sim:
 
     def closest(self, call):
         """(by straight-line distance, by ETA) among free units: the two baselines and BC labels."""
-        free = [u for u in self.units if u.state in FREE]
+        free = [u for u in self.units if self.can_dispatch(u, call)]
         straight = min(free, key=lambda u: self.city.miles[self.position(u)[0], call.node])
         road = min(free, key=lambda u: self.eta(u, call.node))
         return straight.id, road.id
 
-    def coverage_lost(self, radius_s=240.0):
-        """Per unit: demand share covered by idle-at-post units minus the share without it."""
-        idle = [u for u in self.units if u.state == IDLE]
-        T, d = self.city.T, self.city.demand
-        cov = lambda us: float(d[(T[[u.post for u in us]] <= radius_s).any(0)].sum()) if us else 0.0
-        full = cov(idle)
-        return [full - cov([v for v in idle if v is not u]) if u in idle else 0.0 for u in self.units]
+    def coverage(self, without=None):
+        """Covered demand share per severity: demand reachable on time (ETA <= tau_s, turnout included) by a free
+        unit, idle or returning, from where it would start. `without`: leave this unit out."""
+        free = [u for u in self.units if u.state in FREE and u is not without]
+        if not free:
+            return np.zeros(len(cfg.SEVERITIES))
+        reach = np.min([self.position(u)[1] - self.now + self.city.T[self.position(u)[0]] for u in free], axis=0)
+        return np.array([self.city.demand[reach <= tau].sum() for tau in cfg.REWARD_TAU])
+
+    def coverage_lost(self):
+        """Per unit: reward-weighted coverage (w_s * pi_s over severities) with it minus without it; 0 if busy.
+        pi_s is citywide in v1; a per-node severity mix (CallModel) slots in here."""
+        wt = np.array(cfg.REWARD_W) * np.array(cfg.SEVERITY_SHARES)
+        wt = wt / wt.sum()
+        full = self.coverage() @ wt
+        return [full - self.coverage(without=u) @ wt if u.state in FREE else 0.0 for u in self.units]

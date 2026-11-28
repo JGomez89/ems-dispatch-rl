@@ -1,16 +1,19 @@
-# Environment–agent contract v1.0
+# Environment–agent contract v1.1
 
 Frozen **Fri Nov 27, 2026**. Changes after that go to Josh and Addy first and
 bump `CONTRACT_VERSION` in `contract.py`. Owner: Justin.
 
-Both envs implement this exactly:
+**v1.1 (Nov 27, before any agent work):** slots sorted by ETA, per-slot
+on-time slack, severity-budget coverage, elapsed-aware time to free, log-scaled
+waits, λ(t) moved to the actor, load input removed, new critic inputs. Policy
+77 → 87, critic 10 → 11. Results from v1.0 are not comparable.
+
+The environment implements this exactly:
 
 ```python
-from simulator.environment.mock_env import MockDispatchEnv   # random dynamics, available now
-from simulator.environment.dispatch_env import DispatchEnv   # real simulator
+from simulator.environment.env import DispatchEnv
 ```
 
-Swapping one for the other is the only change the agent code should need.
 Code constants live in `agent_interface/contract.py` (`OBSERVATION_SPACE`,
 `ACTION_SPACE`, `OBS_SLICES`, `UNIT_FIELDS`, `CRITIC_SLICES`, `INFO_KEYS`,
 `CALL_RECORD_KEYS`). Never hardcode indices.
@@ -20,24 +23,31 @@ Code constants live in `agent_interface/contract.py` (`OBSERVATION_SPACE`,
 - Semi-MDP: one `step()` = one dispatch decision for the call that just
   arrived. Time between decisions varies; discount with γ^`info["dt"]`.
 - `DispatchEnv(maps=[paths], loads=[0.4, 0.6, 0.8], reward_fn=reward_d)`.
+  `maps` are Tiled `.tmj` files (default: `simulator_config.DEFAULT_MAP`).
   Each `reset` samples map, load and start hour uniformly.
 - `reset(seed, options={"map_id": int, "load": float, "start_hour": int})`:
   any option given pins that part. `map_id` indexes the `maps` list. The same
   seed gives the same episode whichever options are pinned.
 - Cold start: all units idle at their posts.
-- 6 h of arrivals, then the queue drains. `terminated=True` on the step after
+- 12 h of arrivals (v1.1; the proposal had 6 h), then the queue drains. `terminated=True` on the step after
   which no call needs a decision; `truncated` is always `False`.
 
 ## Action
 
-`Discrete(7)`: 0–5 = send unit 0–5, 6 = HOLD (the call waits in the queue; the
-next freed unit takes the most severe waiting call, oldest first).
+`Discrete(7)`: 0–5 = send the unit in **slot** 0–5, 6 = HOLD (the call waits in
+the queue; the next freed unit takes the most severe waiting call, oldest
+first).
+
+Slots are re-sorted every step: free units by ETA to the call, then busy units
+by ETA (ties: unit id). Slot 0 is always the closest free unit, so the
+closest-unit baseline is "always action 0". The env maps slots back to units;
+call records keep real unit ids.
 
 ## Mask: `env.action_masks()`
 
 Bool array, shape `(7,)`, at least one `True` (MaskablePPO convention).
 
-- Unit `i` is legal only if `IDLE_AT_POST` or `RETURNING`.
+- Slot `i` is legal only if its unit is `IDLE_AT_POST` or `RETURNING`.
 - HOLD is illegal when no unit is `EN_ROUTE`, `ON_SCENE`, `TRANSPORTING` or
   `UNLOADING` (nothing would ever serve the held call).
 - For a critical call, HOLD is also illegal unless a transporting/unloading
@@ -48,29 +58,35 @@ Bool array, shape `(7,)`, at least one `True` (MaskablePPO convention).
 
 | Key | Shape | Who may read it |
 |---|---|---|
-| `"policy"` | `Box(77,)` float32 | actor and critic |
-| `"critic"` | `Box(10,)` float32 | critic only (privileged, training only) |
+| `"policy"` | `Box(87,)` float32 | actor and critic |
+| `"critic"` | `Box(11,)` float32 | critic only: future randomness no dispatcher knows |
 
-### `"policy"` (77)
+The actor gets everything a dispatch centre knows or forecasts. Only outcomes of
+future randomness are privileged.
+
+### `"policy"` (87)
 
 | Slice (`OBS_SLICES`) | Dims | Encoding |
 |---|---|---|
-| `units` | 6 × 10 | per unit, in fixed index order (index i = action i); see below |
+| `units` | 6 × 11 | per slot, sorted as above (slot i = action i); see below |
 | `severity` | 3 | one-hot: critical, urgent, non-urgent |
 | `queue_count` | 3 | per severity, `min(count / 6, 2)` |
-| `queue_wait` | 3 | per severity, longest current wait / 240 |
+| `queue_wait` | 3 | per severity, log1p(longest current wait / 240) |
 | `fleet` | 6 | share of units in each state |
+| `coverage` | 3 | per severity, demand share a free unit reaches on time (ETA ≤ τ_s) |
 | `time_of_day` | 2 | sin, cos of 2π · hour / 24 |
+| `lambda` | 1 | mean call rate λ(t) / the map's 60%-load mean rate, clipped at 10 |
 
-Per-unit block (`UNIT_FIELDS`, offsets within each 10-dim block):
+Per-slot block (`UNIT_FIELDS`, offsets within each 11-dim block):
 
 | Field | Offset | Meaning |
 |---|---|---|
 | `status` | 0–5 | one-hot over `IDLE_AT_POST, EN_ROUTE, ON_SCENE, TRANSPORTING, UNLOADING, RETURNING` |
 | `eta` | 6 | expected time to reach the call / 240 (see ETA) |
 | `rank` | 7 | rank of `eta` among all 6 units (0 = soonest) / 5 |
-| `time_to_free` | 8 | expected time until free / 240; 0 if idle or returning |
-| `coverage_lost` | 9 | demand share within 240 s of travel from idle-at-post units, minus the share without this unit; 0 if not idle at post |
+| `time_to_free` | 8 | log1p(expected time until free / 240); 0 if idle or returning |
+| `coverage_lost` | 9 | reward-weighted coverage with this unit minus without it; 0 if busy (see Coverage) |
+| `slack` | 10 | (τ_s − eta) / 240 for this call's severity, clipped to ±10; > 0 means on time |
 
 ETA:
 
@@ -80,22 +96,42 @@ ETA:
 - busy: expected time until free + road time from where it will be freed,
   averaged over transport / no transport with probability p_s
 
-Expected time until free uses known travel legs plus the medians of the
-remaining on-scene and unloading phases. The transport leg is weighted by p_s
-until the transport outcome is known.
+Expected time until free uses known travel legs plus the median *remaining*
+on-scene or unloading time given the time already spent in that phase
+(`sim.remaining`, a lognormal conditional median). The transport leg is
+weighted by p_s until the transport outcome is known. This one estimator drives
+`eta`, `time_to_free`, the HOLD mask and `closest_road`, so they never
+disagree.
 
-All time features are / 240 s and clipped at 10. Observations are clipped to
-the declared Box bounds.
+Coverage: a node is covered for severity s if some free unit (idle or
+returning, from where it would start) reaches it with ETA ≤ τ_s, turnout
+included (270 / 600 / 1200 s). `coverage` is the covered demand share per
+severity. `coverage_lost` combines the three with weights w_s · π_s
+(normalised), so leaving a critical-heavy area costs most. π_s is citywide in
+v1; a per-node severity mix plugs into the same formula.
 
-There is no observed-call-rate feature in v1.0. The policy has no rate memory.
+Linear time features are / 240 s and clipped at 10; `time_to_free` and
+`queue_wait` use log1p(t / 240). Observations are clipped to the declared Box
+bounds.
 
-### `"critic"` (10)
+λ(t) is the forecast mean rate, not an observed count; the policy has no rate
+memory.
+
+### `"critic"` (11)
 
 | Slice (`CRITIC_SLICES`) | Dims | Meaning |
 |---|---|---|
-| `lambda` | 1 | true λ(t) / the map's 60%-load mean rate, clipped at 10 |
-| `true_time_to_free` | 6 | true remaining time until free per unit (actual sampled durations) / 240, clipped at 10 |
-| `load` | 3 | one-hot over 40 / 60 / 80% |
+| `true_time_to_free` | 6 | per slot, log1p(true remaining time until free (actual sampled durations) / 240) |
+| `time_to_next_call` | 1 | log1p(time until the next arrival / 240); 10 when no arrivals remain |
+| `next_call_severity` | 3 | one-hot severity of the next arrival; zeros when none remain |
+| `time_left` | 1 | share of the 12 h arrival window left (0 during the drain) |
+
+The calls are drawn before the episode and do not depend on the policy, so
+conditioning the critic on them lowers variance without biasing the policy.
+
+**Reward scaling (agent side):** episode returns vary about 40× across loads.
+Normalise rewards for the critic during training (e.g. SB3 `VecNormalize` with
+`norm_obs=False`); report raw rewards.
 
 ## Reward
 
@@ -110,34 +146,41 @@ r = w_s * ( +1                                    if T <= tau_s
 | | critical | urgent | non-urgent |
 |---|---|---|---|
 | w_s | 3 | 1.5 | 0.5 |
-| tau_s (s) | 300 | 300 | 600 |
+| tau_s (s) | 270 | 600 | 1200 |
 | sigma_s (s) | 60 | 120 | 300 |
 | k_s | 2 | 2 | 1 |
+
+tau_s are San Francisco EMS Agency goals, each met 90% of the time
+([SF.gov, Response times for 911 calls](https://www.sf.gov/data/response-times-911-calls)):
+
+- critical 270 s: the 4.5-min goal for the first basic-life-support vehicle on
+  scene. Applied to the first ambulance, because the model has no fire-engine
+  first responders.
+- urgent 600 s: the Code 3 (life-threatening) ambulance goal.
+- non-urgent 1200 s: the Code 2 (not life-threatening) ambulance goal.
+
+SF measures from dispatch to on scene. T here starts at call arrival and
+includes queue wait on purpose: from dispatch, holding a call would cost
+nothing.
 
 The **step reward** is the sum over calls whose first unit arrived between this
 decision and the next one. That includes held and queued calls, and the last
 step includes the whole drain. Credit is delayed and not tied to the action
-just taken. E2 arms pass their own `reward_fn(severity, T)`.
+just taken. E2 arms pass their own `reward_fn(rec)`, where `rec` is the call
+record below without `reward`; `reward_d` and future reward functions live in
+`simulator/environment/rewards.py`.
 
 ## `info`
 
 | Key | Type | Meaning |
 |---|---|---|
 | `dt` | float | seconds since the previous decision (0 after `reset`) |
-| `closest_straight` | int | closest free unit by straight-line distance for the current call (-1 at terminal) |
-| `closest_road` | int | free unit with the lowest ETA for the current call (-1 at terminal) |
+| `closest_straight` | int | slot of the closest free unit by straight-line distance (-1 at terminal) |
+| `closest_road` | int | slot of the free unit with the lowest ETA; always 0 (-1 at terminal) |
 | `calls` | list[dict] | one record per call credited this step |
 
 Call record keys (`CALL_RECORD_KEYS`): `call_id`, `t_call` (s since episode
 start), `severity`, `zone` (4 × 4-block zone, 0–15), `unit`,
-`closest_straight`, `closest_road` (-1 if the call queued without a decision),
+`closest_straight`, `closest_road` (real unit ids, not slots; -1 if the call
+queued without a decision),
 `T`, `held`, `reward`.
-
-## Mock env
-
-`MockDispatchEnv` has the same spaces, mask and `info` keys, with random
-dynamics. It is seeded and deterministic. Episodes last Poisson(λ̄ · 6)
-decisions. Observations are uniform within bounds (one-hots stay valid). The
-mask is random with at least one legal unit and HOLD masked on critical calls.
-`dt` ~ Exponential(mean 3600/λ̄), and rewards ~ U[-30, 3]. Nothing in it is
-learnable: a flat learning curve is expected.
