@@ -8,7 +8,21 @@ on-time slack, severity-budget coverage, elapsed-aware time to free, log-scaled
 waits, λ(t) moved to the actor, load input removed, new critic inputs. Policy
 77 → 87, critic 10 → 11. Results from v1.0 are not comparable.
 
-The environment implements this exactly:
+**Planned v1.2 (decided Dec 7, scope cut for the Dec 10 handoff; goes to Josh
+and Addy before it is built):**
+
+- `"policy"` drops the `coverage` block (3), and `coverage_lost` uses only
+  the critical budget: a node is covered if some free unit reaches it with
+  ETA ≤ 270 s, turnout included. No w_s · π_s weighting. Policy 87 → 84;
+  critic unchanged (11).
+- The Nov 27 plan for v1.2 (16 padded slots with an absent flag) is cut.
+
+**Built Dec 7 (no change to spaces, mask or reward):** loads are
+`[0.4, 0.5, 0.6]` (70% and 80% leave a backlog after peak hours), and maps are
+plain JSON files instead of Tiled `.tmj`.
+
+Until v1.2 is built, the rest of this file is v1.1 with the Dec 7 changes,
+which the environment implements exactly:
 
 ```python
 from simulator.environment.env import DispatchEnv
@@ -22,8 +36,9 @@ Code constants live in `agent_interface/contract.py` (`OBSERVATION_SPACE`,
 
 - Semi-MDP: one `step()` = one dispatch decision for the call that just
   arrived. Time between decisions varies; discount with γ^`info["dt"]`.
-- `DispatchEnv(maps=[paths], loads=[0.4, 0.6, 0.8], reward_fn=reward_d)`.
-  `maps` are Tiled `.tmj` files (default: `simulator_config.DEFAULT_MAP`).
+- `DispatchEnv(maps=[paths], loads=[0.4, 0.5, 0.6], reward_fn=reward_d)`.
+  `maps` are JSON map files (default: `simulator_config.DEFAULT_MAP`); loads
+  default to `C.LOADS`.
   Each `reset` samples map, load and start hour uniformly.
 - `reset(seed, options={"map_id": int, "load": float, "start_hour": int})`:
   any option given pins that part. `map_id` indexes the `maps` list. The same
@@ -184,3 +199,15 @@ start), `severity`, `zone` (4 × 4-block zone, 0–15), `unit`,
 `closest_straight`, `closest_road` (real unit ids, not slots; -1 if the call
 queued without a decision),
 `T`, `held`, `reward`.
+
+## Agent architecture (decided Dec 7; agent side, not contract)
+
+Stock MaskablePPO (sb3-contrib) with an MLP policy on `"policy"`. Sorted slots
+give a flat MLP most of what a shared per-slot scorer would: slot 0 is always
+the closest free unit, so the policy only has to learn when to deviate from
+action 0. The shared-slot-scorer design (Nov 28) was cut for the Dec 10
+handoff and moved to stretch goal 1.
+
+SB3's default `MultiInputPolicy` feeds every `Dict` key to both the actor and
+the critic, so keeping `"critic"` away from the actor needs a small custom
+features extractor.

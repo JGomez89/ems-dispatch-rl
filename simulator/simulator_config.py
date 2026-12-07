@@ -10,7 +10,7 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 BLOCK_MILES = 1 / 8           # 2 x 2 mi city
 ZONE_BLOCKS = 4                # equity-metric zones are 4 x 4 blocks (16 zones on 16 x 16)
-DEFAULT_MAP = Path(__file__).resolve().parent / "maps" / "default.tmj"   # used when DispatchEnv(maps=None)
+DEFAULT_MAP = Path(__file__).resolve().parent / "maps" / "default.json"   # used when DispatchEnv(maps=None)
 
 # Road speeds in mph                                      # PLACEHOLDER
 ROAD_SPEED_MPH = {
@@ -50,14 +50,14 @@ HOURLY_WEIGHTS = [
 _mean = sum(HOURLY_WEIGHTS) / len(HOURLY_WEIGHTS)
 HOURLY_WEIGHTS = [w / _mean for w in HOURLY_WEIGHTS]
 
-# Mean calls per hour for each target utilization.        # PLACEHOLDER
-# Real values come from calibrating closest-unit dispatch to 40/60/80% busy.
-# Calibrated Nov 27 on default.tmj, 12 h episodes, placeholder service times: closest-unit busy
-# fraction over hours 1-12 lands near 40 / 60 / 80%. Recalibrate when maps or service times change.
+# Mean calls per hour for each target utilization (closest-unit busy fraction, dispatch to available, hours 1-12).
+# From `python -m simulator.utils.calibrate` (Dec 7: default map, 12 h episodes, placeholder service times).
+# Recalibrate when maps or service times change; test_lambda_bar_calibrated fails until you do.   # PLACEHOLDER
+# 40 / 50 / 60% (decided Dec 7): 70% and 80% build a backlog that doesn't clear after peaks.
 LAMBDA_BAR = {
-    0.4: 3.5,
-    0.6: 5.0,
-    0.8: 7.4,
+    0.4: 3.59,
+    0.5: 4.50,
+    0.6: 5.44,
 }
 
 # ---------------------------------------------------------------------------

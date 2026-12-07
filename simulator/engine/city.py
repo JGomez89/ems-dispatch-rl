@@ -7,6 +7,9 @@ import numpy as np
 
 from simulator import simulator_config as cfg
 
+MAP_KEYS = {"name", "grid_size", "row_types", "col_types", "highways", "blocked", "posts", "hospitals", "unit_posts",
+            "demand"}
+
 
 class City:
     def __init__(self, m):
@@ -24,6 +27,7 @@ class City:
 
         # validate at the trust boundary: map files come from outside this module
         assert len(m["row_types"]) == len(m["col_types"]) == G and demand.size == self.n
+        assert set(m["row_types"]) | set(m["col_types"]) <= {"main", "side"}, "road types must be 'main' or 'side'"
         assert len(self.posts) == cfg.N_POSTS and 1 <= len(self.hospitals) <= 2
         assert self.unit_posts and all(0 <= p < cfg.N_POSTS for p in self.unit_posts)
         assert not blocked & set(self.posts + self.hospitals), "post/hospital on a blocked cell"
@@ -92,48 +96,8 @@ class City:
 
     @classmethod
     def load(cls, path):
-        """Read a Tiled JSON map (.tmj): layers "plan", "demand", "highways". Format: README, maps/."""
+        """Read a JSON map: exactly the dict __init__ takes. Format: simulator/README.md, maps/."""
         path = Path(path)
         m = json.loads(path.read_text())
-        assert m.get("orientation") == "orthogonal" and not m.get("infinite"), f"{path}: need a finite orthogonal map"
-        G = m["width"]
-        assert m["height"] == G, f"{path}: map must be square"
-
-        tiles = {}   # gid -> tile properties, e.g. {"kind": "post", "units": 2}
-        for ts in m["tilesets"]:
-            t = json.loads((path.parent / ts["source"]).read_text()) if "source" in ts else ts
-            for tile in t.get("tiles", []):
-                tiles[ts["firstgid"] + tile["id"]] = {p["name"]: p["value"] for p in tile.get("properties", [])}
-        layers = {layer["name"]: layer for layer in m["layers"]}
-        props = {p["name"]: p["value"] for p in m.get("properties", [])}
-
-        def grid(name, kinds):
-            data = layers[name]["data"]
-            assert isinstance(data, list), f"{path}: set layer '{name}' Tile Layer Format to CSV"
-            cells = [tiles.get(gid & 0x1FFFFFFF, {"kind": f"unknown gid {gid}"}) if gid else {} for gid in data]
-            for i, t in enumerate(cells):   # top 3 gid bits are Tiled's flip flags, masked above
-                assert not t or t.get("kind") in kinds, f"{path}: layer '{name}' cell {divmod(i, G)} holds {t}"
-            return cells
-
-        plan, demand = grid("plan", {"blocked", "post", "hospital"}), grid("demand", {"demand"})
-        cells = lambda kind: [i for i, t in enumerate(plan) if t.get("kind") == kind]
-        rc = lambda i: [i // G, i % G]
-        road = {"=": "main", "-": "side"}
-        for key in ("row_types", "col_types"):
-            assert set(props[key]) <= set(road), f"{path}: {key} may only use '=' (main) and '-' (side)"
-        highways = []
-        for obj in layers.get("highways", {}).get("objects", []):
-            assert "polyline" in obj, f"{path}: highway object {obj['id']} must be a polyline"
-            highways.append([[int((obj["y"] + p["y"]) // m["tileheight"]), int((obj["x"] + p["x"]) // m["tilewidth"])]
-                             for p in obj["polyline"]])
-        return cls({
-            "name": path.stem, "grid_size": G,
-            "row_types": [road[ch] for ch in props["row_types"]],
-            "col_types": [road[ch] for ch in props["col_types"]],
-            "highways": highways,
-            "blocked": [rc(i) for i in cells("blocked")],
-            "posts": [rc(i) for i in cells("post")],          # numbered in reading order
-            "hospitals": [rc(i) for i in cells("hospital")],
-            "unit_posts": [k for k, i in enumerate(cells("post")) for _ in range(plan[i]["units"])],
-            "demand": [[t.get("weight", 0) for t in demand[r * G:(r + 1) * G]] for r in range(G)],
-        })
+        assert set(m) == MAP_KEYS, f"{path}: missing {sorted(MAP_KEYS - set(m))}, unknown {sorted(set(m) - MAP_KEYS)}"
+        return cls(m)

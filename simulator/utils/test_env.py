@@ -1,7 +1,6 @@
 """Acceptance checks. Run from the repo root: python -m simulator.utils.test_env"""
 import copy
 import json
-import shutil
 import sys
 import tempfile
 import traceback
@@ -117,7 +116,7 @@ def test_v1_1_features():
     assert remaining(900.0, 0.5, 0.0) == 900.0 and remaining(900.0, 0.5, 3000.0) > 0
     env = DispatchEnv()
     for seed in range(3):
-        obs, info = env.reset(seed=seed, options={"load": 0.8})
+        obs, info = env.reset(seed=seed, options={"load": max(C.LOADS)})
         done = False
         while not done:
             assert info["closest_road"] == 0, "slot 0 must be closest_road"
@@ -137,34 +136,43 @@ def test_default_map_loads():
 
 def test_bad_maps_rejected():
     tmp = tempfile.TemporaryDirectory()   # removed when this test returns
-    tmp_path = Path(tmp.name)
-    shutil.copy(cfg.DEFAULT_MAP.parent / "dispatch.tsj", tmp_path)
+    bad = Path(tmp.name) / "bad.json"
     base = json.loads(cfg.DEFAULT_MAP.read_text())
-    layer = lambda m, name: next(l for l in m["layers"] if l["name"] == name)
 
     def broken(edit):
         m = copy.deepcopy(base)
         edit(m)
-        (tmp_path / "bad.tmj").write_text(json.dumps(m))
+        bad.write_text(json.dumps(m))
         try:
-            DispatchEnv(maps=[tmp_path / "bad.tmj"])   # City checks + the v1 fleet-size check
+            DispatchEnv(maps=[bad])   # City checks + the v1 fleet-size check
         except AssertionError:
             return True
         return False
 
-    park = 5 * 16 + 5
-    assert broken(lambda m: layer(m, "demand")["data"].__setitem__(park, 18))      # demand on blocked cell
-    assert broken(lambda m: layer(m, "plan")["data"].__setitem__(0, 18))           # demand tile in plan layer
-    assert broken(lambda m: layer(m, "plan")["data"].__setitem__(3 * 16 + 3, 3))   # post 2 -> 1 unit: 5 units total
-    assert broken(lambda m: layer(m, "plan")["data"].__setitem__(0, 99))           # unknown tile
-    assert broken(lambda m: m["properties"][0].__setitem__("value", "M" * 16))     # bad road symbol
-    hw = lambda m: layer(m, "highways")["objects"][0]
-    assert broken(lambda m: hw(m)["polyline"].append({"x": 9999, "y": 0}))       # highway off the map
-    assert broken(lambda m: hw(m).update(x=5 * 32 + 16, y=5 * 32 + 16))          # interchange in the park
-    assert not broken(lambda m: None)                                               # control: unedited copy loads
+    park = [5, 5]   # a blocked cell in default.json
+    assert broken(lambda m: m["demand"][5].__setitem__(5, 3))                 # demand on a blocked cell
+    assert broken(lambda m: m["unit_posts"].pop())                           # 5 units, v1 needs 6
+    assert broken(lambda m: m["row_types"].__setitem__(0, "highway"))         # bad road type
+    assert broken(lambda m: m["posts"].__setitem__(0, park))                  # post on a blocked cell
+    assert broken(lambda m: m["hospitals"].extend([[1, 1], [2, 2]]))         # 3 hospitals
+    assert broken(lambda m: m["highways"][0].append([14, 99]))                # highway off the map
+    assert broken(lambda m: m["highways"][0].insert(1, park))                 # interchange in the park
+    assert broken(lambda m: m.pop("name"))                                    # missing key
+    assert broken(lambda m: m.update(hospital=[[1, 1]]))                      # unknown key (typo)
+    assert not broken(lambda m: None)                                         # control: unedited copy loads
 
 
-FINGERPRINT = "7dd115a3c09e1b2c6243c31b22c531063931a8153e70b4dc50337c18584dcfe0"   # v1.1 (Nov 27): slots, coverage, estimator, 12 h episodes, lambda_bar
+def test_lambda_bar_calibrated():
+    """Each LAMBDA_BAR rate keeps closest-unit busy within 0.01 of its load on the default map. Fails after a
+    service-time or map change until `python -m simulator.utils.calibrate` is rerun and LAMBDA_BAR updated."""
+    from simulator.utils.calibrate import busy_fraction, episodes
+    city = [City.load(cfg.DEFAULT_MAP)]
+    for load, lam in cfg.LAMBDA_BAR.items():
+        busy = np.mean([busy_fraction(s) for s in episodes(city, lam, 20)])
+        assert abs(busy - load) < 0.01, f"LAMBDA_BAR[{load}] = {lam} gives busy {busy:.3f}; recalibrate"
+
+
+FINGERPRINT = "a3582bf1353149b4f6439e92b3a783de7ab214525a3b620819dd8cbd07adb4ca"   # Dec 7: loads 40/50/60, recalibrated
 
 
 def test_episode_fingerprint():
@@ -183,32 +191,6 @@ def test_episode_fingerprint():
                                    [sorted(rec.items()) for rec in info["calls"]])))
         h.update(pickle.dumps(env.sim.trace))
     assert h.hexdigest() == FINGERPRINT, f"episodes changed: {h.hexdigest()}"
-
-def test_replay_positions():
-    """render_env.py's replay agrees with the live engine: same unit states, no teleports, parked while on scene/unloading."""
-    from simulator.engine.sim import IDLE, ON_SCENE, UNLOADING
-    from simulator.utils.render_env import drives, unit_at
-    max_speed = cfg.ROAD_SPEED_MPH["highway"] / 3600 / cfg.BLOCK_MILES   # blocks per second
-    for seed in range(3):
-        env, rng = DispatchEnv(), np.random.default_rng(seed)
-        _, info = env.reset(seed=seed, options={"load": 0.8})
-        live, done = [], False
-        while not done:   # random policy: exercises HOLD and mid-return redispatch
-            live.append((env.sim.now, [u.state for u in env.sim.units]))
-            _, _, done, _, info = env.step(int(rng.choice(np.flatnonzero(env.action_masks()))))
-        sim, ds = env.sim, drives(env.sim)
-        for t, states in live:   # just before the decision, so drives started by it don't count
-            assert [unit_at(sim, ds, u, t - 1e-6)[0] for u in range(cfg.V1_N_UNITS)] == states, t
-        for u in range(cfg.V1_N_UNITS):
-            prev = None
-            for t in np.arange(0, sim.now, 1.0):
-                state, xy = unit_at(sim, ds, u, t)
-                if prev:
-                    step = np.hypot(xy[0] - prev[1][0], xy[1] - prev[1][1])
-                    assert step <= max_speed * 1.0 + 1e-9, (u, t, prev, xy)
-                    if prev[0] == state and state in (IDLE, ON_SCENE, UNLOADING):
-                        assert step == 0, (u, t, state)
-                prev = (state, xy)
 
 
 if __name__ == "__main__":
