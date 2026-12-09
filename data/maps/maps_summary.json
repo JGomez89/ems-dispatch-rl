@@ -1,0 +1,966 @@
+[
+ {
+  "split": "train",
+  "name": "divided_00",
+  "type": "divided",
+  "sf_window_top_left": [
+   45,
+   35
+  ],
+  "river_row": 3,
+  "bridge_col": 12,
+  "district_share": 0.163,
+  "posts": [
+   [
+    1,
+    9
+   ],
+   [
+    12,
+    3
+   ],
+   [
+    6,
+    5
+   ],
+   [
+    9,
+    12
+   ]
+  ],
+  "hospitals": [
+   [
+    8,
+    2
+   ],
+   [
+    14,
+    0
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   1,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "train",
+  "name": "divided_01",
+  "type": "divided",
+  "sf_window_top_left": [
+   23,
+   29
+  ],
+  "river_row": 5,
+  "bridge_col": 12,
+  "district_share": 0.189,
+  "posts": [
+   [
+    2,
+    7
+   ],
+   [
+    14,
+    3
+   ],
+   [
+    9,
+    4
+   ],
+   [
+    12,
+    11
+   ]
+  ],
+  "hospitals": [
+   [
+    13,
+    13
+   ],
+   [
+    14,
+    6
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   1,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "train",
+  "name": "divided_02",
+  "type": "divided",
+  "sf_window_top_left": [
+   40,
+   27
+  ],
+  "river_row": 5,
+  "bridge_col": 8,
+  "district_share": 0.193,
+  "posts": [
+   [
+    2,
+    10
+   ],
+   [
+    11,
+    3
+   ],
+   [
+    13,
+    11
+   ],
+   [
+    8,
+    13
+   ]
+  ],
+  "hospitals": [
+   [
+    10,
+    10
+   ],
+   [
+    15,
+    5
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   2,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "train",
+  "name": "divided_03",
+  "type": "divided",
+  "sf_window_top_left": [
+   13,
+   37
+  ],
+  "river_row": 5,
+  "bridge_col": 8,
+  "district_share": 0.16,
+  "posts": [
+   [
+    2,
+    10
+   ],
+   [
+    11,
+    5
+   ],
+   [
+    8,
+    12
+   ],
+   [
+    11,
+    13
+   ]
+  ],
+  "hospitals": [
+   [
+    13,
+    12
+   ],
+   [
+    6,
+    14
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   2,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "train",
+  "name": "divided_04",
+  "type": "divided",
+  "sf_window_top_left": [
+   31,
+   31
+  ],
+  "river_row": 4,
+  "bridge_col": 4,
+  "district_share": 0.208,
+  "posts": [
+   [
+    2,
+    5
+   ],
+   [
+    12,
+    3
+   ],
+   [
+    7,
+    4
+   ],
+   [
+    12,
+    11
+   ]
+  ],
+  "hospitals": [
+   [
+    14,
+    0
+   ],
+   [
+    13,
+    12
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   1,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "train",
+  "name": "hotspot_00",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   27,
+   42
+  ],
+  "core": [
+   8,
+   6
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    8,
+    6
+   ],
+   [
+    4,
+    2
+   ],
+   [
+    3,
+    10
+   ],
+   [
+    12,
+    5
+   ]
+  ],
+  "hospitals": [
+   [
+    7,
+    6
+   ],
+   [
+    1,
+    0
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   1,
+   2,
+   3
+  ]
+ },
+ {
+  "split": "train",
+  "name": "hotspot_01",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   37,
+   37
+  ],
+  "core": [
+   6,
+   8
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    6,
+    8
+   ],
+   [
+    4,
+    3
+   ],
+   [
+    2,
+    11
+   ],
+   [
+    12,
+    9
+   ]
+  ],
+  "hospitals": [
+   [
+    7,
+    6
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   2,
+   2,
+   3
+  ]
+ },
+ {
+  "split": "train",
+  "name": "hotspot_02",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   13,
+   28
+  ],
+  "core": [
+   8,
+   10
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    8,
+    10
+   ],
+   [
+    4,
+    12
+   ],
+   [
+    13,
+    12
+   ],
+   [
+    10,
+    4
+   ]
+  ],
+  "hospitals": [
+   [
+    7,
+    9
+   ],
+   [
+    11,
+    14
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   2,
+   2,
+   3
+  ]
+ },
+ {
+  "split": "train",
+  "name": "hotspot_03",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   20,
+   40
+  ],
+  "core": [
+   8,
+   10
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    8,
+    10
+   ],
+   [
+    4,
+    4
+   ],
+   [
+    3,
+    11
+   ],
+   [
+    12,
+    10
+   ]
+  ],
+  "hospitals": [
+   [
+    9,
+    9
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   1,
+   2,
+   3
+  ]
+ },
+ {
+  "split": "train",
+  "name": "hotspot_04",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   49,
+   26
+  ],
+  "core": [
+   10,
+   5
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    10,
+    5
+   ],
+   [
+    7,
+    2
+   ],
+   [
+    3,
+    7
+   ],
+   [
+    12,
+    10
+   ]
+  ],
+  "hospitals": [
+   [
+    12,
+    5
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "divided_05",
+  "type": "divided",
+  "sf_window_top_left": [
+   38,
+   8
+  ],
+  "river_row": 4,
+  "bridge_col": 12,
+  "district_share": 0.171,
+  "posts": [
+   [
+    2,
+    7
+   ],
+   [
+    10,
+    3
+   ],
+   [
+    7,
+    10
+   ],
+   [
+    13,
+    11
+   ]
+  ],
+  "hospitals": [
+   [
+    10,
+    14
+   ],
+   [
+    13,
+    0
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   1,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "divided_06",
+  "type": "divided",
+  "sf_window_top_left": [
+   35,
+   13
+  ],
+  "river_row": 4,
+  "bridge_col": 4,
+  "district_share": 0.22,
+  "posts": [
+   [
+    2,
+    7
+   ],
+   [
+    11,
+    3
+   ],
+   [
+    7,
+    9
+   ],
+   [
+    14,
+    11
+   ]
+  ],
+  "hospitals": [
+   [
+    11,
+    4
+   ],
+   [
+    7,
+    10
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   1,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "divided_07",
+  "type": "divided",
+  "sf_window_top_left": [
+   35,
+   4
+  ],
+  "river_row": 3,
+  "bridge_col": 12,
+  "district_share": 0.217,
+  "posts": [
+   [
+    1,
+    9
+   ],
+   [
+    10,
+    3
+   ],
+   [
+    7,
+    10
+   ],
+   [
+    13,
+    12
+   ]
+  ],
+  "hospitals": [
+   [
+    7,
+    6
+   ],
+   [
+    14,
+    2
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   1,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "divided_08",
+  "type": "divided",
+  "sf_window_top_left": [
+   40,
+   12
+  ],
+  "river_row": 3,
+  "bridge_col": 12,
+  "district_share": 0.155,
+  "posts": [
+   [
+    1,
+    8
+   ],
+   [
+    9,
+    4
+   ],
+   [
+    13,
+    11
+   ],
+   [
+    7,
+    12
+   ]
+  ],
+  "hospitals": [
+   [
+    10,
+    1
+   ],
+   [
+    11,
+    12
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   1,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "divided_09",
+  "type": "divided",
+  "sf_window_top_left": [
+   34,
+   9
+  ],
+  "river_row": 4,
+  "bridge_col": 4,
+  "district_share": 0.155,
+  "posts": [
+   [
+    2,
+    5
+   ],
+   [
+    13,
+    4
+   ],
+   [
+    7,
+    5
+   ],
+   [
+    10,
+    12
+   ]
+  ],
+  "hospitals": [
+   [
+    14,
+    6
+   ],
+   [
+    7,
+    11
+   ]
+  ],
+  "unit_posts": [
+   0,
+   1,
+   2,
+   2,
+   3,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "hotspot_05",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   39,
+   5
+  ],
+  "core": [
+   10,
+   8
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    10,
+    8
+   ],
+   [
+    4,
+    5
+   ],
+   [
+    9,
+    13
+   ],
+   [
+    12,
+    3
+   ]
+  ],
+  "hospitals": [
+   [
+    10,
+    9
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   2,
+   2,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "hotspot_06",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   37,
+   11
+  ],
+  "core": [
+   9,
+   7
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    9,
+    7
+   ],
+   [
+    3,
+    6
+   ],
+   [
+    9,
+    13
+   ],
+   [
+    12,
+    4
+   ]
+  ],
+  "hospitals": [
+   [
+    8,
+    8
+   ],
+   [
+    2,
+    9
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   2,
+   2,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "hotspot_07",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   40,
+   9
+  ],
+  "core": [
+   6,
+   5
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    6,
+    5
+   ],
+   [
+    3,
+    10
+   ],
+   [
+    12,
+    10
+   ],
+   [
+    9,
+    2
+   ]
+  ],
+  "hospitals": [
+   [
+    5,
+    6
+   ],
+   [
+    14,
+    15
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   2,
+   2,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "hotspot_08",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   36,
+   7
+  ],
+  "core": [
+   10,
+   8
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    10,
+    8
+   ],
+   [
+    4,
+    4
+   ],
+   [
+    4,
+    13
+   ],
+   [
+    14,
+    7
+   ]
+  ],
+  "hospitals": [
+   [
+    8,
+    9
+   ],
+   [
+    11,
+    1
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   2,
+   2,
+   3
+  ]
+ },
+ {
+  "split": "heldout",
+  "name": "hotspot_09",
+  "type": "hotspot",
+  "sf_window_top_left": [
+   34,
+   6
+  ],
+  "core": [
+   9,
+   5
+  ],
+  "core_share": 0.4,
+  "posts": [
+   [
+    9,
+    5
+   ],
+   [
+    3,
+    4
+   ],
+   [
+    5,
+    12
+   ],
+   [
+    13,
+    8
+   ]
+  ],
+  "hospitals": [
+   [
+    9,
+    5
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  "unit_posts": [
+   0,
+   0,
+   1,
+   1,
+   2,
+   3
+  ]
+ }
+]
