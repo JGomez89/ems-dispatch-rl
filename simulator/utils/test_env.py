@@ -172,7 +172,7 @@ def test_lambda_bar_calibrated():
         assert abs(busy - load) < 0.01, f"LAMBDA_BAR[{load}] = {lam} gives busy {busy:.3f}; recalibrate"
 
 
-FINGERPRINT = "a3582bf1353149b4f6439e92b3a783de7ab214525a3b620819dd8cbd07adb4ca"   # Dec 7: loads 40/50/60, recalibrated
+FINGERPRINT = "f431bf23e5de34b1106df2b0180087cd68f84834f626d88a83f26b1f95845b2e"   # Dec 8: DataSF fits, recalibrated
 
 
 def test_episode_fingerprint():

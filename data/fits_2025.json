@@ -1,0 +1,103 @@
+{
+  "source": "DataSF nuek-vuh3, medical calls (Potentially Life-Threatening, Non Life-threatening)",
+  "year": 2025,
+  "n_calls": 134716,
+  "severity_counts": [
+    62796,
+    22868,
+    49052
+  ],
+  "severity_shares": [
+    0.466,
+    0.17,
+    0.364
+  ],
+  "transport_prob": [
+    0.662,
+    0.537,
+    0.583
+  ],
+  "transport_overall": 0.612,
+  "hourly_weights": [
+    0.753,
+    0.676,
+    0.622,
+    0.537,
+    0.477,
+    0.496,
+    0.572,
+    0.81,
+    1.018,
+    1.194,
+    1.323,
+    1.323,
+    1.351,
+    1.378,
+    1.354,
+    1.359,
+    1.319,
+    1.28,
+    1.182,
+    1.156,
+    1.083,
+    1.002,
+    0.909,
+    0.827
+  ],
+  "calls_per_hour_mean": 15.38,
+  "alt_mapping_shares": [
+    0.466,
+    0.038,
+    0.496
+  ],
+  "on_scene": {
+    "n": 110254,
+    "median_s": 982,
+    "sigma": 0.821,
+    "p10_p90_empirical_s": [
+      339.0,
+      2755.0
+    ],
+    "p10_p90_fitted_s": [
+      343.0,
+      2813.0
+    ]
+  },
+  "unload": {
+    "n": 78701,
+    "median_s": 2503,
+    "sigma": 0.411,
+    "p10_p90_empirical_s": [
+      1622.0,
+      3988.0
+    ],
+    "p10_p90_fitted_s": [
+      1478.0,
+      4238.0
+    ]
+  },
+  "turnout_median_s": 28.0,
+  "sf_speed": {
+    "n_engines": 44,
+    "n_trips": 23253,
+    "median_mph": 13.37,
+    "iqr_mph": [
+      10.4,
+      17.0
+    ],
+    "overhead_s": 152,
+    "marginal_mph": 45.3
+  },
+  "sim_mph_at_reference_speeds": 21.43,
+  "speed_scale": 0.624,
+  "road_speed_mph": {
+    "side": 9.4,
+    "main": 15.6,
+    "highway": 28.1
+  },
+  "dropped": [
+    "on-scene: kept 110,254 of 113,943 (dropped 3,689 outside 60-14400 s)",
+    "unload: kept 78,701 of 79,976 (dropped 1,275 outside 60-14400 s)",
+    "engine Code 3 drive: kept 51,000 of 53,203 (dropped 2,203 outside 30-3600 s)"
+  ]
+}
