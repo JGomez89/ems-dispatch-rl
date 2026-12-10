@@ -33,7 +33,7 @@ obs, reward, terminated, truncated, info = env.step(0)   # action 0 = closest fr
 | `simulator/` | the city, the event-driven engine and the Gymnasium env (done) | [`simulator/README.md`](simulator/README.md), [`CONTRACT.md`](simulator/agent_interface/CONTRACT.md) |
 | `data/` | DataSF fits, the map generator and the 20 maps | [`data/README.md`](data/README.md) |
 | `agent/` | the PPO agent, training code and training runs | [`agent/README.md`](agent/README.md) |
-| `evaluation/` | the shared evaluation harness, metrics, plots and the behavior-cloning (BC) side of E3 (create it) | this file, "Evaluation protocol" |
+| `evaluation/` | local evaluator, E3 BC pretraining and tests; plots and report integration remain pending | this file, "Evaluation protocol" |
 | `runs/` | every run's outputs, one folder per run (gitignored) | |
 
 ## Core deliverables, in order
@@ -102,6 +102,18 @@ must be finished first.
 - **Runs:** every run takes `--seed` and writes to `runs/<date>-<name>/`
   (config, learning curve, checkpoint). Never overwrite an existing run
   folder; fail instead.
+
+Run the local E1/E2 evaluator from the repo root:
+
+```bash
+python -m evaluation.evaluate --output-dir runs/evaluation-YYYY-MM-DD
+```
+
+By default it scores final models and saved checkpoints on the full protocol.
+Use `--final-only` to score final models only. It writes `metrics.csv`,
+`final_arm_summary.csv`, and `metadata.json` under the requested output folder.
+For independent validation, set `--seed-start` and `--seed-count` to a new seed
+range; keep the official evaluation seeds separate for final confirmation.
 
 **Metrics,** computed from the per-call records in `info["calls"]` (T is the
 time from the call to the first unit's arrival; τ is 270 / 600 / 1200 s for
