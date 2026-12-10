@@ -1,3 +1,6 @@
 numpy
 gymnasium
 matplotlib
+stable-baselines3
+sb3-contrib
+torch

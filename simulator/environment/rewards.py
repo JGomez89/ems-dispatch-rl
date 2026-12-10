@@ -1,15 +1,38 @@
-"""Per-call reward functions, reward_fn(rec) -> float, rec = the call record (CONTRACT.md, info). DispatchEnv(reward_fn=...) picks one.
-Add E2 arms A-C (and any stretch-goal reward structure) here; constants live in simulator_config."""
+# Per-call reward functions used by DispatchEnv.
+# Reward constants are defined in simulator_config.
 from simulator import simulator_config as cfg
 
 
+def reward_a(rec):
+    # Give every on-time call the same reward.
+    sev = rec["severity"]
+    return 1.0 if rec["T"] <= cfg.REWARD_TAU[sev] else 0.0
+
+
+def reward_b(rec):
+    # Give higher-severity calls more weight.
+    sev = rec["severity"]
+    return cfg.REWARD_W[sev] * reward_a(rec)
+
+
+def reward_c(rec):
+    # Penalize lateness without weighting by severity.
+    T = rec["T"]
+    sev = rec["severity"]
+    target_s = cfg.REWARD_TAU[sev]
+    if T <= target_s:
+        return 1.0
+    lateness = (T - target_s) / cfg.REWARD_SIGMA[sev]
+    return -min(lateness ** cfg.REWARD_K[sev], cfg.REWARD_LATE_CAP)
+
+
 def reward_d(rec):
-    """Proposal reward (arm D): +w_s if T <= tau_s, else a capped late penalty. Spec: CONTRACT.md, Reward."""
+    # Weight on-time calls and cap the lateness penalty.
     T       = rec["T"]
     sev     = rec["severity"]
     target_s = cfg.REWARD_TAU[sev]
     w_s     = cfg.REWARD_W[sev]
-    
+
     if T <= target_s:
         return w_s
     else:

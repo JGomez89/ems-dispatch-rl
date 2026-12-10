@@ -71,9 +71,10 @@ obs, r, terminated, truncated, info = env.step(0)
   the same inputs, so subclass the policy (or its features extractors) to
   keep `"critic"` away from the actor. If the actor sees `"critic"`, results
   are invalid: it would be reading the future.
-- **Discounting by γ^Δt:** SB3's rollout buffer uses one γ per step. Modify
-  it so GAE discounts each step by γ^`info["dt"]`, with γ per second of sim
-  time. Choose γ and record it in the run config.
+- **Discounting by elapsed time:** SB3's rollout buffer uses one γ per step.
+  GAE uses `gamma ** (info["dt"] / 240)` with γ defined per 240 simulated
+  seconds, equivalent to `(gamma ** (1 / 240)) ** info["dt"]`. Choose γ and
+  record it in the run config.
 - **Reward scaling:** episode returns vary a lot across loads. Normalise
   rewards for training (for example `VecNormalize(norm_obs=False)`) but
   report raw rewards.
@@ -89,7 +90,7 @@ land, the default map) and all loads in `C.LOADS`. Never train on
 |---|---|---|
 | E1 | Does the agent beat current practice? Train it and compare with both baselines | agent with `reward_d` vs closest by straight line vs closest by road |
 | E2 | How does the reward change who is served? Lead it | A: +1 per on-time call; B: +w_s per on-time call; C: the reward formula with w_s = 1; D: `reward_d`. Add A–C to `simulator/environment/rewards.py` as `reward_a`, `reward_b`, `reward_c`, each taking the call record `rec` |
-| E3 | Does imitation learning help PPO? The PPO side | PPO from scratch (the E1 agent); BC then PPO. The BC side (pretraining the actor on 200,000 closest-unit decisions, warming up the critic, and the BC-only arm) lives in `evaluation/`; agree on the checkpoint format with that side by Tue Dec 8. The auxiliary-BC-loss arm is cut. |
+| E3 | Does imitation learning help PPO? | PPO from scratch (the E1 agent), BC only, and BC then PPO. `evaluation/behavior_clone.py` pretrains the actor on 200,000 closest-road decisions and warms up the critic. Its output uses the same `final_model.zip` and `vecnormalize.pkl` format accepted by `--init-from`. The auxiliary-BC-loss arm is cut. |
 | E4 | Supply checkpoints | the E1 and E3 agents, run on held-out maps and surge episodes |
 
 On time means `T <= tau_s` (`simulator_config.REWARD_TAU`). The teacher for
@@ -106,6 +107,42 @@ BC is closest-unit, so its label is always action 0.
   (`evaluation/`), never a private copy. It runs every policy and both
   baselines on the same episodes (seeds 10000–10009, which training never
   uses) and computes the seven metrics defined in the root README.
+
+## Training commands
+
+Run a short smoke training before starting a full experiment:
+
+```bash
+python -m agent.train --arm D --seed 0 --steps 4096
+```
+
+The run writes its configuration, `progress.csv`, checkpoints, final model and
+reward-normalization state under `runs/`. Runs never overwrite an existing
+directory. Resume an interrupted run by passing its directory:
+
+```bash
+python -m agent.train --arm D --seed 0 --steps 1000000 --run-dir runs/2026-12-08-ppo-D-seed0 --resume
+```
+
+The configured discount applies per 240 simulated seconds; each transition
+uses `gamma ** (dt / 240)`.
+
+For BC-then-PPO, the BC side should save a run directory containing
+`final_model.zip` and `vecnormalize.pkl` with this agent implementation. Start
+fine-tuning from that directory with `--init-from`.
+
+Create one BC initialization per seed and then fine-tune PPO from the matching
+directory:
+
+```bash
+python -m evaluation.behavior_clone --seed 0 --run-dir runs/2026-12-09-E3-BC-seed0
+python -m agent.train --arm D --seed 0 --steps 1000000 \
+  --init-from runs/2026-12-09-E3-BC-seed0 \
+  --run-dir runs/2026-12-09-E3-BCPPO-seed0
+```
+
+Repeat with seeds 0–4 for the E3 comparison. The BC-only checkpoints can be
+scored with `python -m evaluation.evaluate --run-dir <bc-run> --final-only`.
 
 ## Checks before long runs
 
