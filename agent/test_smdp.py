@@ -2,15 +2,26 @@ import unittest
 
 import numpy as np
 import torch as th
+from torch import nn
 from gymnasium import spaces
 
 from agent.smdp import DT_UNIT_S, PrivilegedCriticPolicy, SMDPMaskablePPO, SMDPRolloutBuffer, policy_kwargs
-from agent.train import _merge_progress
+from agent.train import _merge_progress, _scale_action_logits
 from simulator.environment.env import DispatchEnv
 from simulator.environment.rewards import reward_a, reward_b, reward_c
 
 
 class TestSMDP(unittest.TestCase):
+    def test_initial_logit_scaling_softens_action_head(self):
+        action_net = nn.Linear(2, 3)
+        original_weight = action_net.weight.detach().clone()
+        original_bias = action_net.bias.detach().clone()
+
+        _scale_action_logits(action_net, 0.25)
+
+        th.testing.assert_close(action_net.weight, original_weight * 0.25)
+        th.testing.assert_close(action_net.bias, original_bias * 0.25)
+
     def test_progress_merge_preserves_rows(self):
         merged = _merge_progress("step,reward\n1,2\n", "step,reward,loss\n2,3,4\n")
         self.assertEqual(merged, "step,reward,loss\n1,2,\n2,3,4\n")

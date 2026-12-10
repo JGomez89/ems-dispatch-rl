@@ -141,6 +141,11 @@ python -m agent.train --arm D --seed 0 --steps 1000000 \
   --run-dir runs/2026-12-09-E3-BCPPO-seed0
 ```
 
+For an exploration sweep, `--entropy-coef` controls PPO's entropy bonus.
+When fine-tuning from BC, `--initial-logit-scale` can soften the cloned action
+preferences before PPO starts; use values in `(0, 1]`, where `1` keeps the
+original BC policy unchanged.
+
 Repeat with seeds 0–4 for the E3 comparison. The BC-only checkpoints can be
 scored with `python -m evaluation.evaluate --run-dir <bc-run> --final-only`.
 

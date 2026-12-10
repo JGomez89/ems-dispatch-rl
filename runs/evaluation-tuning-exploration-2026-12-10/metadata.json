@@ -1,0 +1,39 @@
+{
+  "created_at": "2026-12-10T12:08:01.728180-08:00",
+  "protocol": "E1/E2, warm-up calls excluded, deterministic policy inference",
+  "maps": [
+    "data/maps/train/divided_00.json",
+    "data/maps/train/divided_01.json",
+    "data/maps/train/divided_02.json",
+    "data/maps/train/divided_03.json",
+    "data/maps/train/divided_04.json",
+    "data/maps/train/hotspot_00.json",
+    "data/maps/train/hotspot_01.json",
+    "data/maps/train/hotspot_02.json",
+    "data/maps/train/hotspot_03.json",
+    "data/maps/train/hotspot_04.json"
+  ],
+  "loads": [
+    0.4,
+    0.5,
+    0.6
+  ],
+  "evaluation_seeds": [
+    120000,
+    120001,
+    120002,
+    120003,
+    120004,
+    120005,
+    120006,
+    120007,
+    120008,
+    120009
+  ],
+  "scenario_count": 300,
+  "complete_protocol": false,
+  "run_count": 3,
+  "final_model_count": 3,
+  "checkpoint_count": 0,
+  "evaluates_checkpoints": false
+}

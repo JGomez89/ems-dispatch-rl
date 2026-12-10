@@ -11,6 +11,7 @@ from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 
+import torch as th
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.logger import configure
 from stable_baselines3.common.monitor import Monitor
@@ -55,6 +56,8 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--steps", type=int, default=1_000_000)
     parser.add_argument("--gamma", type=float, default=0.99)
+    parser.add_argument("--entropy-coef", type=float, default=ENTROPY_COEF)
+    parser.add_argument("--initial-logit-scale", type=float, default=1.0)
     parser.add_argument("--checkpoint-minutes", type=float, default=30.0)
     parser.add_argument("--run-dir", type=Path)
     parser.add_argument("--resume", action="store_true")
@@ -66,9 +69,22 @@ def _arguments() -> argparse.Namespace:
         parser.error("--steps must be positive")
     if not 0 < args.gamma <= 1:
         parser.error("--gamma must be in (0, 1]")
+    if args.entropy_coef < 0:
+        parser.error("--entropy-coef must be non-negative")
+    if not 0 < args.initial_logit_scale <= 1:
+        parser.error("--initial-logit-scale must be in (0, 1]")
+    if not args.init_from and args.initial_logit_scale != 1.0:
+        parser.error("--initial-logit-scale requires --init-from")
     if args.checkpoint_minutes <= 0:
         parser.error("--checkpoint-minutes must be positive")
     return args
+
+
+def _scale_action_logits(action_net: th.nn.Linear, scale: float) -> None:
+    with th.no_grad():
+        action_net.weight.mul_(scale)
+        if action_net.bias is not None:
+            action_net.bias.mul_(scale)
 
 
 def _train_maps() -> list[Path] | None:
@@ -125,6 +141,8 @@ def main() -> None:
         "gamma": args.gamma,
         "gamma_unit_seconds": DT_UNIT_S,
         "initial_model": str(args.init_from / "final_model.zip") if args.init_from else None,
+        "entropy_coefficient": args.entropy_coef,
+        "initial_logit_scale": args.initial_logit_scale,
         "loads": C.LOADS,
         "training_maps": [str(path) for path in _train_maps() or []],
         "contract_version": C.CONTRACT_VERSION,
@@ -135,13 +153,16 @@ def main() -> None:
         "n_epochs": N_EPOCHS,
         "learning_rate": LEARNING_RATE,
         "gae_lambda": GAE_LAMBDA,
-        "entropy_coefficient": ENTROPY_COEF,
         "reward_normalization_gamma": REWARD_NORM_GAMMA,
     }
     config_path = run_dir / "config.json"
     if args.resume:
         existing_config = json.loads(config_path.read_text())
-        if existing_config != config:
+        legacy_config = dict(config)
+        legacy_config.pop("initial_logit_scale")
+        legacy_config["entropy_coefficient"] = ENTROPY_COEF
+        legacy_defaults = args.entropy_coef == ENTROPY_COEF and args.initial_logit_scale == 1.0
+        if existing_config != config and not (legacy_defaults and existing_config == legacy_config):
             raise ValueError(f"Resume config does not match {config_path}")
         previous_progress = (run_dir / "progress.csv").read_text()
         env = VecNormalize.load(run_dir / "vecnormalize.pkl", env)
@@ -155,6 +176,9 @@ def main() -> None:
         model = SMDPMaskablePPO.load(initial_model, env=env)
         if not math.isclose(model.gamma, args.gamma):
             raise ValueError(f"Initial model gamma {model.gamma} does not match requested gamma {args.gamma}")
+        model.ent_coef = args.entropy_coef
+        if args.initial_logit_scale != 1.0:
+            _scale_action_logits(model.policy.action_net, args.initial_logit_scale)
         model.set_random_seed(args.seed)
         config_path.write_text(json.dumps(config, indent=2) + "\n")
     else:
@@ -171,7 +195,7 @@ def main() -> None:
             n_epochs=N_EPOCHS,
             learning_rate=LEARNING_RATE,
             gae_lambda=GAE_LAMBDA,
-            ent_coef=ENTROPY_COEF,
+            ent_coef=args.entropy_coef,
             verbose=0,
         )
 
