@@ -26,6 +26,7 @@ T_CRITICAL_95_DF4 = 2.7764451051977987
 BASE_COLUMNS = (
     "model_id",
     "experiment",
+    "policy_group",
     "arm",
     "training_seed",
     "checkpoint",
@@ -42,6 +43,7 @@ METRIC_COLUMNS = (
     "worst_1pct_wait_s",
     "nonclosest_rate",
     "hold_rate",
+    "teacher_agreement",
     *(f"late_rate_zone_{zone:02d}" for zone in range(16)),
     "worst_zone_late_rate",
     "zone_late_rate_spread",
@@ -58,7 +60,14 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--limit-episodes", type=int)
     parser.add_argument("--seed-start", type=int, default=10_000)
     parser.add_argument("--seed-count", type=int, default=10)
+    parser.add_argument("--experiment", choices=["E12", "E3", "E4"], default="E12")
+    parser.add_argument("--map-split", choices=["train", "heldout"], default="train")
+    parser.add_argument("--surge-hour", type=int)
     args = parser.parse_args()
+    if args.surge_hour is not None and not 1 <= args.surge_hour < cfg.EPISODE_HOURS:
+        parser.error("surge hour must be after warm-up and within episode")
+    if args.experiment != "E4" and (args.map_split != "train" or args.surge_hour is not None):
+        parser.error("held-out and surge conditions require E4")
     if args.limit_episodes is not None and args.limit_episodes <= 0:
         parser.error("--limit-episodes must be positive")
     if args.seed_count <= 0:
@@ -66,10 +75,10 @@ def _arguments() -> argparse.Namespace:
     return args
 
 
-def _scenarios(limit: int | None, seeds: range) -> tuple[list[Path], list[tuple[int, float, int]]]:
-    maps = sorted(Path("data/maps/train").glob("*.json"))
+def _scenarios(limit: int | None, seeds: range, map_split="train") -> tuple[list[Path], list[tuple[int, float, int]]]:
+    maps = sorted((Path("data/maps") / map_split).glob("*.json"))
     if not maps:
-        raise FileNotFoundError("No training maps found under data/maps/train")
+        raise FileNotFoundError(f"No maps found for {map_split}")
     scenarios = [
         (map_id, float(load), seed)
         for map_id in range(len(maps))
@@ -79,40 +88,44 @@ def _scenarios(limit: int | None, seeds: range) -> tuple[list[Path], list[tuple[
     return maps, scenarios[:limit] if limit is not None else scenarios
 
 
-def _discover_run_dirs(runs_root: Path, selected: list[Path] | None) -> list[Path]:
-    if selected:
-        run_dirs = [path if path.is_absolute() else Path.cwd() / path for path in selected]
-    else:
-        pattern = re.compile(r"-E[12]-([ABCD])-seed([0-4])$")
-        run_dirs = sorted(
-            path
-            for path in runs_root.iterdir()
-            if path.is_dir() and pattern.search(path.name)
-        )
-        found = {
-            (json.loads((path / "config.json").read_text())["arm"],
-             int(json.loads((path / "config.json").read_text())["seed"]))
-            for path in run_dirs
-        }
-        expected = {("D", seed) for seed in range(5)}
-        expected |= {(arm, seed) for arm in "ABC" for seed in range(5)}
-        if found != expected:
-            missing = sorted(expected - found)
-            extra = sorted(found - expected)
-            raise ValueError(f"Expected all E1/E2 runs; missing={missing}, extra={extra}")
-    if not run_dirs:
-        raise FileNotFoundError(f"No E1/E2 run directories found under {runs_root}")
-    for run_dir in run_dirs:
-        for filename in ("config.json", "final_model.zip", "vecnormalize.pkl"):
-            if not (run_dir / filename).is_file():
-                raise FileNotFoundError(f"Missing {run_dir / filename}")
-        config = json.loads((run_dir / "config.json").read_text())
-        if config["arm"] not in REWARDS:
-            raise ValueError(f"Unknown reward arm in {run_dir / 'config.json'}")
-    return sorted(run_dirs, key=lambda path: (
-        ARM_ORDER[json.loads((path / "config.json").read_text())["arm"]],
-        int(json.loads((path / "config.json").read_text())["seed"]),
-    ))
+def _group(config):
+    if config.get("experiment") == "E3-BC":
+        return "BC"
+    if config.get("initial_model"):
+        return "BC-PPO"
+    return config["arm"]
+
+
+def _discover_run_dirs(runs_root, selected, experiment="E12"):
+    expected_groups = "DABC" if experiment == "E12" else ("D", "BC", "BC-PPO")
+    candidates = selected or sorted(runs_root.iterdir())
+    found = {}
+    for path in candidates:
+        if not (path / "config.json").is_file():
+            if selected:
+                raise FileNotFoundError(path / "config.json")
+            continue
+        config = json.loads((path / "config.json").read_text())
+        if "arm" not in config or "seed" not in config:
+            continue
+        group = _group(config)
+        if group not in expected_groups:
+            if selected:
+                raise ValueError(f"Unexpected group {group}: {path}")
+            continue
+        key = (group, int(config["seed"]))
+        if key in found:
+            raise ValueError(f"Duplicate run {key}; select explicit --run-dir paths")
+        for filename in ("final_model.zip", "vecnormalize.pkl"):
+            if not (path / filename).is_file():
+                raise FileNotFoundError(path / filename)
+        found[key] = path
+    expected = {(g, seed) for g in expected_groups for seed in range(5)}
+    if not selected and set(found) != expected:
+        raise ValueError(f"Missing={sorted(expected-set(found))}; extra={sorted(set(found)-expected)}")
+    if not found:
+        raise ValueError("No matching runs")
+    return list(found.values())
 
 
 def _model_specs(run_dirs: list[Path], final_only: bool) -> tuple[list[dict], list[dict]]:
@@ -120,12 +133,13 @@ def _model_specs(run_dirs: list[Path], final_only: bool) -> tuple[list[dict], li
     for run_dir in run_dirs:
         config = json.loads((run_dir / "config.json").read_text())
         match = re.search(r"-E([12])-", run_dir.name)
-        experiment = f"E{match.group(1)}" if match else "custom"
+        experiment = "E3" if _group(config) in ("BC", "BC-PPO") else ("E1" if config["arm"] == "D" else "E2")
         common = {
             "run_dir": run_dir,
             "arm": config["arm"],
             "seed": int(config["seed"]),
             "experiment": experiment,
+            "policy_group": _group(config),
         }
         final_specs.append({**common, "checkpoint": "final_model", "path": run_dir / "final_model.zip"})
         if not final_only:
@@ -140,9 +154,9 @@ def _model_specs(run_dirs: list[Path], final_only: bool) -> tuple[list[dict], li
     return final_specs, checkpoint_specs
 
 
-def _episode_records(env: DispatchEnv, scenario: tuple[int, float, int], model=None, baseline: str | None = None) -> list[dict]:
+def _episode_records(env: DispatchEnv, scenario: tuple[int, float, int], model=None, baseline: str | None = None, surge_hour=None) -> list[dict]:
     map_id, load, seed = scenario
-    obs, info = env.reset(seed=seed, options={"map_id": map_id, "load": load})
+    obs, info = env.reset(seed=seed, options={"map_id": map_id, "load": load, "surge_hour": surge_hour})
     done = False
     records = []
     while not done:
@@ -150,7 +164,7 @@ def _episode_records(env: DispatchEnv, scenario: tuple[int, float, int], model=N
             action, _ = model.predict(obs, deterministic=True, action_masks=env.action_masks())
             action = int(action)
         elif baseline == "closest_road":
-            action = 0 if info["closest_road"] >= 0 else cfg.HOLD_ACTION
+            action = info["closest_road"] if info["closest_road"] >= 0 else cfg.HOLD_ACTION
         elif baseline == "closest_straight":
             action = info["closest_straight"]
             if action < 0:
@@ -196,6 +210,7 @@ def _metrics(records: list[dict]) -> dict[str, float | int]:
         float(np.mean([bool(record["held"]) for record in decisions]))
         if decisions else math.nan
     )
+    result["teacher_agreement"] = (float(np.mean([not r["held"] and r["unit"] == r["closest_road"] for r in decisions])) if decisions else math.nan)
     zone_rates = []
     for zone in range(16):
         zone_calls = [record for record in scored if int(record["zone"]) == zone]
@@ -218,6 +233,7 @@ def _result_row(spec: dict, episodes: int, records: list[dict], timesteps: int |
     return {
         "model_id": spec["model_id"],
         "experiment": spec["experiment"],
+        "policy_group": spec.get("policy_group", spec["arm"]),
         "arm": spec["arm"],
         "training_seed": spec["seed"],
         "checkpoint": spec["checkpoint"],
@@ -233,9 +249,9 @@ def _write_summary(rows: list[dict], output_path: Path) -> None:
         fields = ("arm", "metric", "n_seeds", "mean", "ci95_low", "ci95_high")
         writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
-        for arm in "DABC":
-            arm_rows = [row for row in final_rows if row["arm"] == arm]
-            if len(arm_rows) != 5:
+        for arm in sorted({row["policy_group"] for row in final_rows}):
+            arm_rows = [row for row in final_rows if row["policy_group"] == arm]
+            if len(arm_rows) != 5 or {row["training_seed"] for row in arm_rows} != set(range(5)):
                 continue
             for metric in METRIC_COLUMNS:
                 values = [float(row[metric]) for row in arm_rows]
@@ -260,6 +276,7 @@ def _evaluate_specs(
     metrics_writer: csv.DictWriter,
     metrics_stream,
     rows: list[dict],
+    surge_hour=None,
 ) -> None:
     for spec in specs:
         env = DispatchEnv(maps=maps, loads=C.LOADS, reward_fn=REWARDS[spec["arm"]])
@@ -267,7 +284,7 @@ def _evaluate_specs(
         spec["model_id"] = f"{spec['run_dir'].name}-{spec['checkpoint']}"
         records = []
         for scenario in scenarios:
-            records.extend(_episode_records(env, scenario, model=model))
+            records.extend(_episode_records(env, scenario, model=model, surge_hour=surge_hour))
         row = _result_row(spec, len(scenarios), records, int(model.num_timesteps))
         metrics_writer.writerow(row)
         metrics_stream.flush()
@@ -282,15 +299,17 @@ def _evaluate_specs(
 def main() -> None:
     args = _arguments()
     runs_root = args.runs_root.resolve()
-    run_dirs = _discover_run_dirs(runs_root, args.run_dir)
+    run_dirs = _discover_run_dirs(runs_root, args.run_dir, args.experiment)
     final_specs, checkpoint_specs = _model_specs(run_dirs, args.final_only)
     eval_seeds = range(args.seed_start, args.seed_start + args.seed_count)
-    maps, scenarios = _scenarios(args.limit_episodes, eval_seeds)
+    maps, scenarios = _scenarios(args.limit_episodes, eval_seeds, args.map_split)
     output_dir = args.output_dir or runs_root / f"evaluation-{datetime.now().date().isoformat()}"
     output_dir.mkdir(parents=True, exist_ok=False)
     metadata = {
         "created_at": datetime.now().astimezone().isoformat(),
-        "protocol": "E1/E2, warm-up calls excluded, deterministic policy inference",
+        "protocol": args.experiment,
+        "map_split": args.map_split,
+        "surge_hour": args.surge_hour,
         "maps": [str(path) for path in maps],
         "loads": list(C.LOADS),
         "evaluation_seeds": list(eval_seeds),
@@ -315,7 +334,7 @@ def main() -> None:
             env = DispatchEnv(maps=maps, loads=C.LOADS, reward_fn=reward_d)
             records = []
             for scenario in scenarios:
-                records.extend(_episode_records(env, scenario, baseline=baseline))
+                records.extend(_episode_records(env, scenario, baseline=baseline, surge_hour=args.surge_hour))
             row = _result_row({
                 "model_id": f"baseline-{baseline}",
                 "experiment": "baseline",
@@ -327,9 +346,9 @@ def main() -> None:
             metrics_stream.flush()
             rows.append(row)
             print(f"Evaluated {baseline}: {row['call_count']} scored calls", flush=True)
-        _evaluate_specs(final_specs, scenarios, maps, writer, metrics_stream, rows)
+        _evaluate_specs(final_specs, scenarios, maps, writer, metrics_stream, rows, args.surge_hour)
         _write_summary(rows, output_dir / "final_arm_summary.csv")
-        _evaluate_specs(checkpoint_specs, scenarios, maps, writer, metrics_stream, rows)
+        _evaluate_specs(checkpoint_specs, scenarios, maps, writer, metrics_stream, rows, args.surge_hour)
     _write_summary(rows, output_dir / "final_arm_summary.csv")
     print(f"Evaluation results saved under {output_dir}", flush=True)
 

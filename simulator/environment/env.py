@@ -30,7 +30,7 @@ class DispatchEnv(gym.Env):
         m, load = int(r.integers(len(self.cities))), self.loads[r.integers(len(self.loads))]
         hour, sim_seed = int(r.integers(24)), int(r.integers(2**31))
         self.map_id = o.get("map_id", m)
-        self.sim = Sim(self.cities[self.map_id], o.get("load", load), o.get("start_hour", hour), sim_seed)
+        self.sim = Sim(self.cities[self.map_id], o.get("load", load), o.get("start_hour", hour), sim_seed, surge_hour=o.get("surge_hour"))
         self.call_times = [c.t for c in self.sim.calls]   # for the critic's time-to-next-call
         self.call = self.sim.advance()
         assert self.call is not None, "episode produced no dispatch decision"

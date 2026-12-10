@@ -56,7 +56,10 @@ class Unit:
 
 
 class Sim:
-    def __init__(self, city, load, start_hour, seed):
+    def __init__(self, city, load, start_hour, seed, surge_hour=None):
+        if surge_hour is not None and (not isinstance(surge_hour, int) or not 1 <= surge_hour < cfg.EPISODE_HOURS):
+            raise ValueError("surge_hour must be a post-warm-up episode hour")
+        self.surge_hour = surge_hour
         self.city, self.load, self.start_hour = city, load, start_hour
         self.now = 0.0
         self.units = [Unit(i, city.posts[p], city.posts[p]) for i, p in enumerate(city.unit_posts)]
@@ -69,14 +72,17 @@ class Sim:
 
     # ---- arrivals --------------------------------------------------------
     def lam(self, t):
-        """True call rate (calls/hour) at sim time t."""
+        """Normal forecast (calls/hour) at sim time t."""
         return cfg.LAMBDA_BAR[self.load] * cfg.HOURLY_WEIGHTS[int(self.start_hour + t // 3600) % 24]
+
+    def actual_lam(self, t):
+        return self.lam(t) * (2 if self.surge_hour is not None and t // 3600 == self.surge_hour else 1)
 
     def _gen_calls(self, rng):
         c, end, t, calls = self.city, cfg.EPISODE_HOURS * 3600, 0.0, []
         while t < end:   # piecewise-constant Poisson, restarted at each hour boundary (memoryless)
             hour_end = (t // 3600 + 1) * 3600
-            t_next = t + rng.exponential(3600 / self.lam(t))
+            t_next = t + rng.exponential(3600 / self.actual_lam(t))
             if t_next >= hour_end:
                 t = hour_end
                 continue
