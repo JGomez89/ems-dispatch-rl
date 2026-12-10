@@ -1,0 +1,2 @@
+time/iterations,rollout/ep_rew_mean,time/fps,time/time_elapsed,rollout/ep_len_mean,time/total_timesteps
+1,-131.30325233333335,3021,0,33.6,512
