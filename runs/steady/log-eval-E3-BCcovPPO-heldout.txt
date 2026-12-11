@@ -1,0 +1,9 @@
+Evaluated closest_road: 11860 scored calls
+Evaluated closest_straight: 11860 scored calls
+Evaluated coverage_rule: 11860 scored calls
+Evaluated 2026-12-10-E3-BCcovPPO-seed0-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-10-E3-BCcovPPO-seed1-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-10-E3-BCcovPPO-seed2-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-10-E3-BCcovPPO-seed3-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-10-E3-BCcovPPO-seed4-final_model: 11860 scored calls, 300 episodes
+Evaluation results saved under runs\steady\eval-E3-BCcovPPO-heldout

@@ -17,25 +17,33 @@ from agent.train import BATCH_SIZE, ENTROPY_COEF, GAE_LAMBDA, LEARNING_RATE, N_E
 from simulator.agent_interface import contract as C
 from simulator.environment.env import DispatchEnv
 from simulator.environment.rewards import reward_d
+from evaluation.evaluate import coverage_rule_action
 
 DEFAULT_DECISIONS = 200_000
 DATA_SEED_START = 50_000
 CRITIC_EPOCHS = 10
 DATA_PROGRESS = 20_000
+TEACHERS = ("closest-road", "coverage-rule")
 
 
 def _arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Pretrain a PPO policy on closest-road teacher decisions.")
+    parser = argparse.ArgumentParser(description="Pretrain a PPO policy on teacher decisions (closest-road or the coverage rule).")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--decisions", type=int, default=DEFAULT_DECISIONS)
     parser.add_argument("--actor-epochs", type=int, default=10)
     parser.add_argument("--critic-epochs", type=int, default=CRITIC_EPOCHS)
     parser.add_argument("--run-dir", type=Path)
+    parser.add_argument("--teacher", choices=TEACHERS, default="closest-road")
+    # Label smoothing keeps the copied policy from being 100% sure, so PPO can still change its choices later.
+    parser.add_argument("--label-smoothing", type=float, default=0.0)
+    parser.add_argument("--min-accuracy", type=float, default=0.99)
     args = parser.parse_args()
     if args.decisions <= 0:
         parser.error("--decisions must be positive")
     if args.actor_epochs <= 0 or args.critic_epochs <= 0:
         parser.error("training epochs must be positive")
+    if not 0.0 <= args.label_smoothing < 1.0:
+        parser.error("--label-smoothing must be in [0, 1)")
     return args
 
 
@@ -48,28 +56,39 @@ def _discounted_returns(rewards: list[float], dts: list[float], gamma: float) ->
     return returns
 
 
-def _collect_teacher_data(decisions: int, seed: int, gamma: float) -> tuple[np.ndarray, np.ndarray, int]:
+def _teacher_action(teacher: str, obs: dict, mask: np.ndarray, info: dict) -> int:
+    if teacher == "coverage-rule":
+        return coverage_rule_action(obs, mask)
+    if not mask[0] or info["closest_road"] != 0:
+        raise RuntimeError("Closest-road teacher action 0 must be legal at every dispatch decision")
+    return 0
+
+
+def _collect_teacher_data(
+    decisions: int, seed: int, gamma: float, teacher: str = "closest-road"
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     maps = sorted(Path("data/maps/train").glob("*.json"))
     if not maps:
         raise FileNotFoundError("No training maps found under data/maps/train")
     env = DispatchEnv(maps=maps, loads=C.LOADS, reward_fn=reward_d)
     feature_chunks = []
     return_chunks = []
+    label_chunks = []
     total_decisions = 0
     episode_index = 0
     next_progress = DATA_PROGRESS
     while total_decisions < decisions:
         obs, info = env.reset(seed=DATA_SEED_START + seed * 1_000_000 + episode_index)
         episode_index += 1
-        policy_obs, critic_obs, rewards, dts = [], [], [], []
+        policy_obs, critic_obs, actions, rewards, dts = [], [], [], [], []
         done = False
         while not done:
             mask = env.action_masks()
-            if not mask[0] or info["closest_road"] != 0:
-                raise RuntimeError("Closest-road teacher action 0 must be legal at every dispatch decision")
+            action = _teacher_action(teacher, obs, mask, info)
             policy_obs.append(obs["policy"])
             critic_obs.append(obs["critic"])
-            obs, reward, terminated, truncated, info = env.step(0)
+            actions.append(action)
+            obs, reward, terminated, truncated, info = env.step(action)
             rewards.append(float(reward))
             dts.append(float(info["dt"]))
             done = terminated or truncated
@@ -77,13 +96,15 @@ def _collect_teacher_data(decisions: int, seed: int, gamma: float) -> tuple[np.n
         critic_array = np.asarray(critic_obs, dtype=np.float32)
         feature_chunks.append(np.concatenate((policy_array, critic_array), axis=1))
         return_chunks.append(_discounted_returns(rewards, dts, gamma))
+        label_chunks.append(np.asarray(actions, dtype=np.int64))
         total_decisions += len(policy_obs)
         if total_decisions >= next_progress:
             print(f"Collected {min(total_decisions, decisions)}/{decisions} teacher decisions", flush=True)
             next_progress += DATA_PROGRESS
     features = np.concatenate(feature_chunks, axis=0)
     returns = np.concatenate(return_chunks, axis=0)
-    return features, returns, episode_index
+    labels = np.concatenate(label_chunks, axis=0)
+    return features, returns, labels, episode_index
 
 
 def _policy_logits(policy, features: th.Tensor) -> th.Tensor:
@@ -96,9 +117,17 @@ def _critic_values(policy, features: th.Tensor) -> th.Tensor:
     return policy.value_net(latent).flatten()
 
 
-def _train_actor(model: SMDPMaskablePPO, features: np.ndarray, decisions: int, epochs: int, seed: int) -> dict:
+def _train_actor(
+    model: SMDPMaskablePPO,
+    features: np.ndarray,
+    actions: np.ndarray,
+    decisions: int,
+    epochs: int,
+    seed: int,
+    label_smoothing: float = 0.0,
+) -> dict:
     policy_features = th.as_tensor(features[:decisions, :C.POLICY_DIM], dtype=th.float32)
-    labels = th.zeros(decisions, dtype=th.long)
+    labels = th.as_tensor(actions[:decisions], dtype=th.long)
     permutation = np.random.default_rng(seed).permutation(decisions)
     split = max(1, int(decisions * 0.9))
     train_indices = th.as_tensor(permutation[:split], dtype=th.long)
@@ -116,7 +145,7 @@ def _train_actor(model: SMDPMaskablePPO, features: np.ndarray, decisions: int, e
         for start in range(0, order.numel(), BATCH_SIZE):
             batch = order[start:start + BATCH_SIZE]
             logits = _policy_logits(model.policy, policy_features[batch])
-            loss = F.cross_entropy(logits, labels[batch])
+            loss = F.cross_entropy(logits, labels[batch], label_smoothing=label_smoothing)
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             optimizer.step()
@@ -128,6 +157,7 @@ def _train_actor(model: SMDPMaskablePPO, features: np.ndarray, decisions: int, e
     return {
         "actor_examples": decisions,
         "actor_epochs": epochs,
+        "actor_label_smoothing": label_smoothing,
         "actor_training_loss": float(np.mean(losses)),
         "actor_validation_loss": validation_loss,
         "actor_validation_accuracy": validation_accuracy,
@@ -179,8 +209,8 @@ def main() -> None:
         "arm": "D",
         "seed": args.seed,
         "decisions": args.decisions,
-        "teacher": "closest-road",
-        "teacher_action": 0,
+        "teacher": args.teacher,
+        "label_smoothing": args.label_smoothing,
         "reward_arm": "D",
         "gamma": gamma,
         "gamma_unit_seconds": DT_UNIT_S,
@@ -198,7 +228,7 @@ def main() -> None:
     }
     (run_dir / "config.json").write_text(json.dumps(config, indent=2) + "\n")
     started = time.monotonic()
-    features, returns, episodes = _collect_teacher_data(args.decisions, args.seed, gamma)
+    features, returns, actions, episodes = _collect_teacher_data(args.decisions, args.seed, gamma, args.teacher)
     if features.shape[0] < args.decisions:
         raise RuntimeError(f"Collected only {features.shape[0]} decisions")
     base_env = DummyVecEnv([
@@ -220,10 +250,12 @@ def main() -> None:
         ent_coef=ENTROPY_COEF,
         verbose=0,
     )
-    actor_metrics = _train_actor(model, features, args.decisions, args.actor_epochs, args.seed)
+    actor_metrics = _train_actor(
+        model, features, actions, args.decisions, args.actor_epochs, args.seed, args.label_smoothing
+    )
     critic_metrics = _train_critic(model, features, returns, args.critic_epochs, args.seed)
-    if actor_metrics["actor_validation_accuracy"] < 0.99:
-        raise RuntimeError(f"BC actor did not learn the closest-road teacher: {actor_metrics}")
+    if actor_metrics["actor_validation_accuracy"] < args.min_accuracy:
+        raise RuntimeError(f"BC actor did not learn the {args.teacher} teacher: {actor_metrics}")
     model.save(run_dir / "final_model")
     vec_env.save(run_dir / "vecnormalize.pkl")
     metrics = {

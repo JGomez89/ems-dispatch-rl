@@ -115,6 +115,16 @@ Use `--final-only` to score final models only. It writes `metrics.csv`,
 For independent validation, set `--seed-start` and `--seed-count` to a new seed
 range; keep the official evaluation seeds separate for final confirmation.
 
+`--maps heldout` scores the same policies on the 10 held-out maps (E4).
+The evaluator also scores a third reference, `coverage_rule`: the closest
+unit for critical calls, and for other calls the free unit with the least
+coverage lost among those arriving at least 4 min before the goal. It writes
+`episodes.csv` (on-time counts per episode, severity and policy), which
+`python -m evaluation.compare <evaluation-dir>` turns into
+`paired_summary.csv`: each policy's difference from closest-by-road on the
+same episodes, in percentage points, with a 95% CI across training seeds and
+one across episodes, overall and per load.
+
 **Metrics,** computed from the per-call records in `info["calls"]` (T is the
 time from the call to the first unit's arrival; τ is 270 / 600 / 1200 s for
 critical / urgent / non-urgent):

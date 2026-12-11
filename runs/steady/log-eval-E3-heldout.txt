@@ -1,0 +1,14 @@
+Evaluated closest_road: 11860 scored calls
+Evaluated closest_straight: 11860 scored calls
+Evaluated coverage_rule: 11860 scored calls
+Evaluated 2026-12-09-E3-BC-seed0-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-10-E3-BCPPO-seed0-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-09-E3-BC-seed1-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-10-E3-BCPPO-seed1-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-09-E3-BC-seed2-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-10-E3-BCPPO-seed2-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-09-E3-BC-seed3-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-10-E3-BCPPO-seed3-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-09-E3-BC-seed4-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-10-E3-BCPPO-seed4-final_model: 11860 scored calls, 300 episodes
+Evaluation results saved under runs\steady\eval-E3-heldout

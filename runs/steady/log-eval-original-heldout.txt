@@ -1,0 +1,24 @@
+Evaluated closest_road: 11860 scored calls
+Evaluated closest_straight: 11860 scored calls
+Evaluated coverage_rule: 11860 scored calls
+Evaluated 2026-12-08-E1-D-seed0-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E1-D-seed1-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E1-D-seed2-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E1-D-seed3-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E1-D-seed4-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-A-seed0-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-A-seed1-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-A-seed2-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-A-seed3-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-A-seed4-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-B-seed0-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-B-seed1-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-B-seed2-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-B-seed3-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-B-seed4-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-C-seed0-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-C-seed1-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-C-seed2-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-C-seed3-final_model: 11860 scored calls, 300 episodes
+Evaluated 2026-12-08-E2-C-seed4-final_model: 11860 scored calls, 300 episodes
+Evaluation results saved under runs\steady\eval-original-heldout

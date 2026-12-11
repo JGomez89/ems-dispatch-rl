@@ -1,0 +1,40 @@
+{
+  "created_at": "2026-12-10T18:01:29.704262-08:00",
+  "protocol": "E1/E2, warm-up calls excluded, deterministic policy inference",
+  "map_split": "heldout",
+  "maps": [
+    "data\\maps\\heldout\\divided_05.json",
+    "data\\maps\\heldout\\divided_06.json",
+    "data\\maps\\heldout\\divided_07.json",
+    "data\\maps\\heldout\\divided_08.json",
+    "data\\maps\\heldout\\divided_09.json",
+    "data\\maps\\heldout\\hotspot_05.json",
+    "data\\maps\\heldout\\hotspot_06.json",
+    "data\\maps\\heldout\\hotspot_07.json",
+    "data\\maps\\heldout\\hotspot_08.json",
+    "data\\maps\\heldout\\hotspot_09.json"
+  ],
+  "loads": [
+    0.4,
+    0.5,
+    0.6
+  ],
+  "evaluation_seeds": [
+    10000,
+    10001,
+    10002,
+    10003,
+    10004,
+    10005,
+    10006,
+    10007,
+    10008,
+    10009
+  ],
+  "scenario_count": 300,
+  "complete_protocol": true,
+  "run_count": 5,
+  "final_model_count": 5,
+  "checkpoint_count": 0,
+  "evaluates_checkpoints": false
+}

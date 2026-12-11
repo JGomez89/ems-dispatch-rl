@@ -149,6 +149,44 @@ original BC policy unchanged.
 Repeat with seeds 0–4 for the E3 comparison. The BC-only checkpoints can be
 scored with `python -m evaluation.evaluate --run-dir <bc-run> --final-only`.
 
+### Steadier settings (Dec 10)
+
+The defaults (1 environment, 512 steps per update, batch 64, learning rate
+3e-4, entropy 0.01) learn from small, noisy samples: reward D ended below
+closest-unit. `--n-envs`, `--n-steps`, `--batch-size` and `--learning-rate`
+change that, and every value is recorded in `config.json`. The Dec 10 reruns
+of E1, E2 and E3 use 8 environments, 256 steps each (2,048 decisions per
+update), batch 256, learning rate 1e-4 and no entropy bonus. They also train
+about 3x faster:
+
+```bash
+python -m agent.train --arm D --seed 0 --steps 1000000 \
+  --n-envs 8 --n-steps 256 --batch-size 256 --learning-rate 1e-4 --entropy-coef 0 \
+  --run-dir runs/steady/2026-12-10-E1-D-seed0
+```
+
+`runs/steady/launch.sh` starts all 25 runs (E1 D, E2 A–C, E3 BC then PPO,
+seeds 0–4) in parallel.
+
+### Learning from the coverage rule (Dec 10)
+
+BC on closest-road gives an actor that is 100% sure of action 0, so PPO
+never moves away from it. `evaluation/behavior_clone.py` can instead copy
+the coverage rule from `evaluation/evaluate.py`, and label smoothing keeps
+the copy from being fully certain:
+
+```bash
+python -m evaluation.behavior_clone --teacher coverage-rule --label-smoothing 0.1 \
+  --decisions 400000 --actor-epochs 30 --min-accuracy 0.9 --seed 0 \
+  --run-dir runs/steady/2026-12-10-E3-BCcov-seed0
+```
+
+The copy agrees with the rule on about 99% of held-back decisions.
+`runs/steady/launch_bccov.sh` runs BC and then 1M decisions of PPO (reward
+D, steadier settings) for seeds 0–4. `runs/steady/launch_long.sh` trains
+rewards D and C for 3M decisions. `runs/steady/evaluate_round2.sh` scores
+all of them on both map sets.
+
 ## Checks before long runs
 
 - Run a short smoke training first (a few thousand decisions) and confirm
