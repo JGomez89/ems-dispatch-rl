@@ -47,6 +47,27 @@ METRIC_COLUMNS = (
     "zone_late_rate_spread",
 )
 RESULT_COLUMNS = BASE_COLUMNS + METRIC_COLUMNS
+EPISODE_COLUMNS = (
+    "model_id", "experiment", "arm", "training_seed", "checkpoint", "map_id", "load", "seed",
+    *(f"{kind}_{severity}" for severity in SEVERITY_NAMES for kind in ("calls", "on_time")),
+)
+BASELINES = ("closest_road", "closest_straight", "coverage_rule")
+RULE_SLACK = 1.0   # coverage rule: candidates must arrive at least 4 min (1 x 240 s) before the goal
+
+
+# Reference rule: closest unit for critical calls. For other calls, among free units that arrive with at
+# least 4 min to spare, send the one whose absence costs the least coverage.
+def coverage_rule_action(obs: dict, mask: np.ndarray) -> int:
+    policy = obs["policy"]
+    free = [slot for slot in range(cfg.V1_N_UNITS) if mask[slot]]
+    if not free:
+        return cfg.HOLD_ACTION
+    if int(np.argmax(policy[C.OBS_SLICES["severity"]])) == 0:
+        return free[0]
+    def field(slot: int, name: str) -> float:
+        return float(policy[slot * C.UNIT_DIM + C.UNIT_FIELDS[name]])
+    spare = [slot for slot in free if field(slot, "slack") >= RULE_SLACK]
+    return min(spare, key=lambda slot: field(slot, "coverage_lost")) if spare else free[0]
 
 
 def _arguments() -> argparse.Namespace:
@@ -58,6 +79,7 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--limit-episodes", type=int)
     parser.add_argument("--seed-start", type=int, default=10_000)
     parser.add_argument("--seed-count", type=int, default=10)
+    parser.add_argument("--maps", choices=("train", "heldout"), default="train")
     args = parser.parse_args()
     if args.limit_episodes is not None and args.limit_episodes <= 0:
         parser.error("--limit-episodes must be positive")
@@ -66,10 +88,10 @@ def _arguments() -> argparse.Namespace:
     return args
 
 
-def _scenarios(limit: int | None, seeds: range) -> tuple[list[Path], list[tuple[int, float, int]]]:
-    maps = sorted(Path("data/maps/train").glob("*.json"))
+def _scenarios(limit: int | None, seeds: range, split: str = "train") -> tuple[list[Path], list[tuple[int, float, int]]]:
+    maps = sorted(Path(f"data/maps/{split}").glob("*.json"))
     if not maps:
-        raise FileNotFoundError("No training maps found under data/maps/train")
+        raise FileNotFoundError(f"No maps found under data/maps/{split}")
     scenarios = [
         (map_id, float(load), seed)
         for map_id in range(len(maps))
@@ -119,7 +141,7 @@ def _model_specs(run_dirs: list[Path], final_only: bool) -> tuple[list[dict], li
     final_specs, checkpoint_specs = [], []
     for run_dir in run_dirs:
         config = json.loads((run_dir / "config.json").read_text())
-        match = re.search(r"-E([12])-", run_dir.name)
+        match = re.search(r"-E([123])-", run_dir.name)
         experiment = f"E{match.group(1)}" if match else "custom"
         common = {
             "run_dir": run_dir,
@@ -155,6 +177,8 @@ def _episode_records(env: DispatchEnv, scenario: tuple[int, float, int], model=N
             action = info["closest_straight"]
             if action < 0:
                 action = cfg.HOLD_ACTION
+        elif baseline == "coverage_rule":
+            action = coverage_rule_action(obs, env.action_masks())
         else:
             raise ValueError(f"Unsupported baseline: {baseline}")
         obs, _, terminated, truncated, info = env.step(action)
@@ -214,6 +238,28 @@ def _metrics(records: list[dict]) -> dict[str, float | int]:
     return result
 
 
+# On-time counts per severity for one episode (post-warm-up calls), for paired comparisons.
+def _episode_row(spec: dict, scenario: tuple[int, float, int], records: list[dict]) -> dict:
+    map_id, load, seed = scenario
+    row = {key: spec[key] for key in ("model_id", "experiment", "arm", "checkpoint")}
+    row.update(training_seed=spec["seed"], map_id=map_id, load=load, seed=seed)
+    scored = [record for record in records if record["t_call"] >= 3600]
+    for severity, name in enumerate(SEVERITY_NAMES):
+        times = [float(record["T"]) for record in scored if int(record["severity"]) == severity]
+        row[f"calls_{name}"] = len(times)
+        row[f"on_time_{name}"] = sum(time <= cfg.REWARD_TAU[severity] for time in times)
+    return row
+
+
+def _run_scenarios(env, scenarios, spec, episode_writer, model=None, baseline=None) -> list[dict]:
+    records = []
+    for scenario in scenarios:
+        episode = _episode_records(env, scenario, model=model, baseline=baseline)
+        episode_writer.writerow(_episode_row(spec, scenario, episode))
+        records.extend(episode)
+    return records
+
+
 def _result_row(spec: dict, episodes: int, records: list[dict], timesteps: int | None) -> dict:
     return {
         "model_id": spec["model_id"],
@@ -260,14 +306,13 @@ def _evaluate_specs(
     metrics_writer: csv.DictWriter,
     metrics_stream,
     rows: list[dict],
+    episode_writer: csv.DictWriter,
 ) -> None:
     for spec in specs:
         env = DispatchEnv(maps=maps, loads=C.LOADS, reward_fn=REWARDS[spec["arm"]])
         model = SMDPMaskablePPO.load(spec["path"], device="cpu")
         spec["model_id"] = f"{spec['run_dir'].name}-{spec['checkpoint']}"
-        records = []
-        for scenario in scenarios:
-            records.extend(_episode_records(env, scenario, model=model))
+        records = _run_scenarios(env, scenarios, spec, episode_writer, model=model)
         row = _result_row(spec, len(scenarios), records, int(model.num_timesteps))
         metrics_writer.writerow(row)
         metrics_stream.flush()
@@ -285,12 +330,13 @@ def main() -> None:
     run_dirs = _discover_run_dirs(runs_root, args.run_dir)
     final_specs, checkpoint_specs = _model_specs(run_dirs, args.final_only)
     eval_seeds = range(args.seed_start, args.seed_start + args.seed_count)
-    maps, scenarios = _scenarios(args.limit_episodes, eval_seeds)
+    maps, scenarios = _scenarios(args.limit_episodes, eval_seeds, args.maps)
     output_dir = args.output_dir or runs_root / f"evaluation-{datetime.now().date().isoformat()}"
     output_dir.mkdir(parents=True, exist_ok=False)
     metadata = {
         "created_at": datetime.now().astimezone().isoformat(),
         "protocol": "E1/E2, warm-up calls excluded, deterministic policy inference",
+        "map_split": args.maps,
         "maps": [str(path) for path in maps],
         "loads": list(C.LOADS),
         "evaluation_seeds": list(eval_seeds),
@@ -308,28 +354,30 @@ def main() -> None:
     (output_dir / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     rows = []
     metrics_path = output_dir / "metrics.csv"
-    with metrics_path.open("w", newline="") as metrics_stream:
+    with metrics_path.open("w", newline="") as metrics_stream, \
+            (output_dir / "episodes.csv").open("w", newline="") as episode_stream:
         writer = csv.DictWriter(metrics_stream, fieldnames=RESULT_COLUMNS, lineterminator="\n")
         writer.writeheader()
-        for baseline in ("closest_road", "closest_straight"):
+        episode_writer = csv.DictWriter(episode_stream, fieldnames=EPISODE_COLUMNS, lineterminator="\n")
+        episode_writer.writeheader()
+        for baseline in BASELINES:
             env = DispatchEnv(maps=maps, loads=C.LOADS, reward_fn=reward_d)
-            records = []
-            for scenario in scenarios:
-                records.extend(_episode_records(env, scenario, baseline=baseline))
-            row = _result_row({
+            spec = {
                 "model_id": f"baseline-{baseline}",
                 "experiment": "baseline",
                 "arm": "",
                 "seed": "",
                 "checkpoint": "baseline",
-            }, len(scenarios), records, None)
+            }
+            records = _run_scenarios(env, scenarios, spec, episode_writer, baseline=baseline)
+            row = _result_row(spec, len(scenarios), records, None)
             writer.writerow(row)
             metrics_stream.flush()
             rows.append(row)
             print(f"Evaluated {baseline}: {row['call_count']} scored calls", flush=True)
-        _evaluate_specs(final_specs, scenarios, maps, writer, metrics_stream, rows)
+        _evaluate_specs(final_specs, scenarios, maps, writer, metrics_stream, rows, episode_writer)
         _write_summary(rows, output_dir / "final_arm_summary.csv")
-        _evaluate_specs(checkpoint_specs, scenarios, maps, writer, metrics_stream, rows)
+        _evaluate_specs(checkpoint_specs, scenarios, maps, writer, metrics_stream, rows, episode_writer)
     _write_summary(rows, output_dir / "final_arm_summary.csv")
     print(f"Evaluation results saved under {output_dir}", flush=True)
 

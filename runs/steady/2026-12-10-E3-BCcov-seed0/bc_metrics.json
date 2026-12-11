@@ -1,0 +1,16 @@
+{
+  "actor_examples": 400000,
+  "actor_epochs": 30,
+  "actor_label_smoothing": 0.1,
+  "actor_training_loss": 0.48987006857448157,
+  "actor_validation_loss": 0.10857443511486053,
+  "actor_validation_accuracy": 0.9930499792098999,
+  "critic_examples": 400021,
+  "critic_epochs": 10,
+  "critic_return_scale": 90.28410339355469,
+  "critic_warmup_mse": 0.659859744019102,
+  "teacher_decisions_requested": 400000,
+  "critic_trajectory_decisions": 400021,
+  "teacher_episodes": 12722,
+  "elapsed_seconds": 315.32800000000134
+}

@@ -1,0 +1,40 @@
+{
+  "experiment": "E3-BC",
+  "arm": "D",
+  "seed": 3,
+  "decisions": 400000,
+  "teacher": "coverage-rule",
+  "label_smoothing": 0.1,
+  "reward_arm": "D",
+  "gamma": 0.99,
+  "gamma_unit_seconds": 240.0,
+  "training_maps": [
+    "data\\maps\\train\\divided_00.json",
+    "data\\maps\\train\\divided_01.json",
+    "data\\maps\\train\\divided_02.json",
+    "data\\maps\\train\\divided_03.json",
+    "data\\maps\\train\\divided_04.json",
+    "data\\maps\\train\\hotspot_00.json",
+    "data\\maps\\train\\hotspot_01.json",
+    "data\\maps\\train\\hotspot_02.json",
+    "data\\maps\\train\\hotspot_03.json",
+    "data\\maps\\train\\hotspot_04.json"
+  ],
+  "loads": [
+    0.4,
+    0.5,
+    0.6
+  ],
+  "contract_version": "1.1",
+  "policy_layers": [
+    64,
+    64
+  ],
+  "policy_activation": "tanh",
+  "critic_epochs": 10,
+  "actor_epochs": 30,
+  "actor_learning_rate": 0.0003,
+  "batch_size": 64,
+  "critic_return_discount": "gamma ** (dt / 240)",
+  "data_seed_start": 3050000
+}

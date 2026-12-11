@@ -1,0 +1,37 @@
+Collected 20004/400000 teacher decisions
+Collected 40012/400000 teacher decisions
+Collected 60003/400000 teacher decisions
+Collected 80028/400000 teacher decisions
+Collected 100002/400000 teacher decisions
+Collected 120040/400000 teacher decisions
+Collected 140013/400000 teacher decisions
+Collected 160019/400000 teacher decisions
+Collected 180012/400000 teacher decisions
+Collected 200026/400000 teacher decisions
+Collected 220031/400000 teacher decisions
+Collected 240000/400000 teacher decisions
+Collected 260031/400000 teacher decisions
+Collected 280002/400000 teacher decisions
+Collected 300014/400000 teacher decisions
+Collected 320036/400000 teacher decisions
+Collected 340020/400000 teacher decisions
+Collected 360019/400000 teacher decisions
+Collected 380012/400000 teacher decisions
+Collected 400000/400000 teacher decisions
+{
+  "run_dir": "runs\\steady\\2026-12-10-E3-BCcov-seed2",
+  "actor_examples": 400000,
+  "actor_epochs": 30,
+  "actor_label_smoothing": 0.1,
+  "actor_training_loss": 0.49098012846363914,
+  "actor_validation_loss": 0.11009497195482254,
+  "actor_validation_accuracy": 0.9919750094413757,
+  "critic_examples": 400019,
+  "critic_epochs": 10,
+  "critic_return_scale": 91.40376281738281,
+  "critic_warmup_mse": 0.6668516967604731,
+  "teacher_decisions_requested": 400000,
+  "critic_trajectory_decisions": 400019,
+  "teacher_episodes": 12715,
+  "elapsed_seconds": 447.3129999999983
+}
