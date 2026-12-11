@@ -125,6 +125,12 @@ coverage lost among those arriving at least 4 min before the goal. It writes
 same episodes, in percentage points, with a 95% CI across training seeds and
 one across episodes, overall and per load.
 
+`--surge-hour h` doubles the call rate during episode hour `h` (E4 surges)
+while the policy's demand input stays at the normal forecast. With a surge,
+`episodes.csv` counts only calls in the surge hour and the hour after it;
+`metrics.csv` still covers every scored call. `runs/steady/evaluate_surge.sh`
+runs it for the main agents on both map sets.
+
 **Metrics,** computed from the per-call records in `info["calls"]` (T is the
 time from the call to the first unit's arrival; τ is 270 / 600 / 1200 s for
 critical / urgent / non-urgent):

@@ -1,4 +1,4 @@
-"""Discrete-event EMS simulation. No Gymnasium, no RL: the env drives it via advance()/dispatch()."""
+# Discrete-event EMS simulation. No Gymnasium, no RL: the env drives it via advance()/dispatch().
 import heapq
 import math
 from dataclasses import dataclass, field
@@ -18,7 +18,7 @@ _N01 = NormalDist()
 
 
 def remaining(median, sigma, elapsed):
-    """Median remaining duration of a lognormal phase that has already run `elapsed` s (= median at 0)."""
+    # Median remaining duration of a lognormal phase that has already run `elapsed` s (= median at 0).
     if elapsed <= 0:
         return median
     surv = 1 - _N01.cdf(math.log(elapsed / median) / sigma)
@@ -56,7 +56,10 @@ class Unit:
 
 
 class Sim:
-    def __init__(self, city, load, start_hour, seed):
+    def __init__(self, city, load, start_hour, seed, surge_hour=None):
+        if surge_hour is not None and (not isinstance(surge_hour, int) or not 1 <= surge_hour < cfg.EPISODE_HOURS):
+            raise ValueError("surge_hour must be a post-warm-up episode hour")
+        self.surge_hour = surge_hour
         self.city, self.load, self.start_hour = city, load, start_hour
         self.now = 0.0
         self.units = [Unit(i, city.posts[p], city.posts[p]) for i, p in enumerate(city.unit_posts)]
@@ -69,14 +72,17 @@ class Sim:
 
     # ---- arrivals --------------------------------------------------------
     def lam(self, t):
-        """True call rate (calls/hour) at sim time t."""
+        # Normal forecast (calls/hour) at sim time t.
         return cfg.LAMBDA_BAR[self.load] * cfg.HOURLY_WEIGHTS[int(self.start_hour + t // 3600) % 24]
+
+    def actual_lam(self, t):
+        return self.lam(t) * (2 if self.surge_hour is not None and t // 3600 == self.surge_hour else 1)
 
     def _gen_calls(self, rng):
         c, end, t, calls = self.city, cfg.EPISODE_HOURS * 3600, 0.0, []
         while t < end:   # piecewise-constant Poisson, restarted at each hour boundary (memoryless)
             hour_end = (t // 3600 + 1) * 3600
-            t_next = t + rng.exponential(3600 / self.lam(t))
+            t_next = t + rng.exponential(3600 / self.actual_lam(t))
             if t_next >= hour_end:
                 t = hour_end
                 continue
@@ -96,7 +102,7 @@ class Sim:
         self._seq += 1
 
     def advance(self):
-        """Run events until a call needs a decision (returned) or everything is done (None)."""
+        # Run events until a call needs a decision (returned) or everything is done (None).
         while self.events:
             t, _, kind, obj, drive_id = heapq.heappop(self.events)
             if kind != "CALL_ARRIVAL" and drive_id != obj.drive_id:
@@ -155,7 +161,7 @@ class Sim:
         self._drive(u, src, t0, call.node, "UNIT_ARRIVES_SCENE")
 
     def _free(self, u):
-        """Fixed rule: take the most severe waiting call (oldest first), else return to post."""
+        # Fixed rule: take the most severe waiting call (oldest first), else return to post.
         u.call = None
         if self.queue:
             c = min(self.queue, key=lambda q: (q.sev, q.t))
@@ -167,19 +173,19 @@ class Sim:
 
     # ---- queries the env builds observations from ------------------------
     def can_dispatch(self, u, call):
-        """The one dispatch-legality rule. v1: idle or returning. Redirect stretch: EN_ROUTE to a strictly more severe call."""
+        # The one dispatch-legality rule. v1: idle or returning. Redirect stretch: EN_ROUTE to a strictly more severe call.
         return u.state in FREE
 
     def position(self, u):
-        """(node, time) a free unit can start a new route from. Mid-drive: finish the current edge."""
+        # (node, time) a free unit can start a new route from. Mid-drive: finish the current edge.
         if u.state == IDLE:
             return u.post, self.now + cfg.TURNOUT_S
         return next((v, t) for v, t in u.timetable if t >= self.now)
 
     def outcomes(self, u, true=False):
-        """[(prob, time_until_free, node_freed_at)] for a busy unit. Expected: known legs, the median remaining
-        on-scene/unload time given time already spent (remaining()), and p_s until the transport outcome is known.
-        The one estimator behind ETA, time_to_free, the HOLD mask and closest_road."""
+        # [(prob, time_until_free, node_freed_at)] for a busy unit. Expected: known legs, the median remaining
+        # on-scene/unload time given time already spent (remaining()), and p_s until the transport outcome is known.
+        # The one estimator behind ETA, time_to_free, the HOLD mask and closest_road.
         if u.state in FREE:
             return [(1.0, 0.0, u.node)]
         c, now, T = u.call, self.now, self.city.T
@@ -212,15 +218,15 @@ class Sim:
         return sum(p * (t + self.city.T[v, node]) for p, t, v in self.outcomes(u))
 
     def closest(self, call):
-        """(by straight-line distance, by ETA) among free units: the two baselines and BC labels."""
+        # (by straight-line distance, by ETA) among free units: the two baselines and BC labels.
         free = [u for u in self.units if self.can_dispatch(u, call)]
         straight = min(free, key=lambda u: self.city.miles[self.position(u)[0], call.node])
         road = min(free, key=lambda u: self.eta(u, call.node))
         return straight.id, road.id
 
     def coverage(self, without=None):
-        """Covered demand share per severity: demand reachable on time (ETA <= tau_s, turnout included) by a free
-        unit, idle or returning, from where it would start. `without`: leave this unit out."""
+        # Covered demand share per severity: demand reachable on time (ETA <= tau_s, turnout included) by a free
+        # unit, idle or returning, from where it would start. `without`: leave this unit out.
         free = [u for u in self.units if u.state in FREE and u is not without]
         if not free:
             return np.zeros(len(cfg.SEVERITIES))
@@ -228,8 +234,8 @@ class Sim:
         return np.array([self.city.demand[reach <= tau].sum() for tau in cfg.REWARD_TAU])
 
     def coverage_lost(self):
-        """Per unit: reward-weighted coverage (w_s * pi_s over severities) with it minus without it; 0 if busy.
-        pi_s is citywide in v1; a per-node severity mix (CallModel) slots in here."""
+        # Per unit: reward-weighted coverage (w_s * pi_s over severities) with it minus without it; 0 if busy.
+        # pi_s is citywide in v1; a per-node severity mix (CallModel) slots in here.
         wt = np.array(cfg.REWARD_W) * np.array(cfg.SEVERITY_SHARES)
         wt = wt / wt.sum()
         full = self.coverage() @ wt
