@@ -80,11 +80,15 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--seed-start", type=int, default=10_000)
     parser.add_argument("--seed-count", type=int, default=10)
     parser.add_argument("--maps", choices=("train", "heldout"), default="train")
+    # Doubles the call rate during this episode hour; the policy's demand input stays at the normal forecast.
+    parser.add_argument("--surge-hour", type=int)
     args = parser.parse_args()
     if args.limit_episodes is not None and args.limit_episodes <= 0:
         parser.error("--limit-episodes must be positive")
     if args.seed_count <= 0:
         parser.error("--seed-count must be positive")
+    if args.surge_hour is not None and not 1 <= args.surge_hour < cfg.EPISODE_HOURS - 1:
+        parser.error("--surge-hour must be after the warm-up hour and leave one hour after it")
     return args
 
 
@@ -162,9 +166,11 @@ def _model_specs(run_dirs: list[Path], final_only: bool) -> tuple[list[dict], li
     return final_specs, checkpoint_specs
 
 
-def _episode_records(env: DispatchEnv, scenario: tuple[int, float, int], model=None, baseline: str | None = None) -> list[dict]:
+def _episode_records(
+    env: DispatchEnv, scenario: tuple[int, float, int], model=None, baseline: str | None = None, surge_hour=None
+) -> list[dict]:
     map_id, load, seed = scenario
-    obs, info = env.reset(seed=seed, options={"map_id": map_id, "load": load})
+    obs, info = env.reset(seed=seed, options={"map_id": map_id, "load": load, "surge_hour": surge_hour})
     done = False
     records = []
     while not done:
@@ -251,11 +257,18 @@ def _episode_row(spec: dict, scenario: tuple[int, float, int], records: list[dic
     return row
 
 
-def _run_scenarios(env, scenarios, spec, episode_writer, model=None, baseline=None) -> list[dict]:
+# With a surge, episodes.csv counts only calls in the surge hour and the hour after it, when the backlog clears.
+def _surge_window(records: list[dict], surge_hour) -> list[dict]:
+    if surge_hour is None:
+        return records
+    return [record for record in records if surge_hour * 3600 <= record["t_call"] < (surge_hour + 2) * 3600]
+
+
+def _run_scenarios(env, scenarios, spec, episode_writer, model=None, baseline=None, surge_hour=None) -> list[dict]:
     records = []
     for scenario in scenarios:
-        episode = _episode_records(env, scenario, model=model, baseline=baseline)
-        episode_writer.writerow(_episode_row(spec, scenario, episode))
+        episode = _episode_records(env, scenario, model=model, baseline=baseline, surge_hour=surge_hour)
+        episode_writer.writerow(_episode_row(spec, scenario, _surge_window(episode, surge_hour)))
         records.extend(episode)
     return records
 
@@ -307,12 +320,13 @@ def _evaluate_specs(
     metrics_stream,
     rows: list[dict],
     episode_writer: csv.DictWriter,
+    surge_hour=None,
 ) -> None:
     for spec in specs:
         env = DispatchEnv(maps=maps, loads=C.LOADS, reward_fn=REWARDS[spec["arm"]])
         model = SMDPMaskablePPO.load(spec["path"], device="cpu")
         spec["model_id"] = f"{spec['run_dir'].name}-{spec['checkpoint']}"
-        records = _run_scenarios(env, scenarios, spec, episode_writer, model=model)
+        records = _run_scenarios(env, scenarios, spec, episode_writer, model=model, surge_hour=surge_hour)
         row = _result_row(spec, len(scenarios), records, int(model.num_timesteps))
         metrics_writer.writerow(row)
         metrics_stream.flush()
@@ -337,6 +351,8 @@ def main() -> None:
         "created_at": datetime.now().astimezone().isoformat(),
         "protocol": "E1/E2, warm-up calls excluded, deterministic policy inference",
         "map_split": args.maps,
+        "surge_hour": args.surge_hour,
+        "episodes_csv_window": "all scored calls" if args.surge_hour is None else "surge hour and the hour after",
         "maps": [str(path) for path in maps],
         "loads": list(C.LOADS),
         "evaluation_seeds": list(eval_seeds),
@@ -369,15 +385,15 @@ def main() -> None:
                 "seed": "",
                 "checkpoint": "baseline",
             }
-            records = _run_scenarios(env, scenarios, spec, episode_writer, baseline=baseline)
+            records = _run_scenarios(env, scenarios, spec, episode_writer, baseline=baseline, surge_hour=args.surge_hour)
             row = _result_row(spec, len(scenarios), records, None)
             writer.writerow(row)
             metrics_stream.flush()
             rows.append(row)
             print(f"Evaluated {baseline}: {row['call_count']} scored calls", flush=True)
-        _evaluate_specs(final_specs, scenarios, maps, writer, metrics_stream, rows, episode_writer)
+        _evaluate_specs(final_specs, scenarios, maps, writer, metrics_stream, rows, episode_writer, args.surge_hour)
         _write_summary(rows, output_dir / "final_arm_summary.csv")
-        _evaluate_specs(checkpoint_specs, scenarios, maps, writer, metrics_stream, rows, episode_writer)
+        _evaluate_specs(checkpoint_specs, scenarios, maps, writer, metrics_stream, rows, episode_writer, args.surge_hour)
     _write_summary(rows, output_dir / "final_arm_summary.csv")
     print(f"Evaluation results saved under {output_dir}", flush=True)
 

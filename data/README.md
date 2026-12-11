@@ -217,14 +217,43 @@ E4 runs the trained agents on situations they never saw in training:
 - **Held-out maps:** the 10 maps in `data/maps/heldout/`. Never load them
   during training.
 - **Surge episodes:** the call rate doubles for one hour. The agent's λ(t)
-  input stays at the normal forecast, so the surge is a surprise. The
-  environment does not support surges yet; that is on the simulator
-  checklist.
+  input stays at the normal forecast, so the surge is a surprise. Reset the
+  environment with `options={"surge_hour": h}` (any hour after the warm-up),
+  or pass `--surge-hour h` to `evaluation.evaluate`.
 
 Your part: check that the held-out maps differ from the training maps as
 intended (type, layout, demand). Then use DataSF to report how a 1-hour
 doubling compares with real surges, for example how often an hour has twice
 the usual calls for that hour of day.
+
+### E4 checks (Dec 10)
+
+**Held-out maps** differ as intended: same two types, patches from western
+SF that overlap any training patch by at most 9%, and closest-unit is 4–7
+points lower on critical calls than on the training maps (section 2).
+
+**Surge episodes** work as intended: with `surge_hour=3`, calls in episode
+hour 3 rise from 2.6 to 5.4 on average (20 episodes, `divided_00`, 50% load)
+and every other hour is unchanged. Normal episodes are identical to before
+(`test_episode_fingerprint` passes).
+
+**Real SF surges** (`python -m data.surge_check`, writes
+`data/surge_check.json`). Each 2025 hour is compared with the mean for the
+same hour of day and day of week (15.4 calls per hour citywide):
+
+| Calls at least … the usual | Share of SF hours | If counts were pure Poisson noise |
+|---|---|---|
+| 1.25× | 17.5% | 16.7% |
+| 1.5× | 4.6% | 4.0% |
+| 2× | 0.23% (about 20 hours a year) | 0.15% |
+
+Citywide, SF hours are almost as steady as Poisson noise (variance / mean =
+1.1), and a doubled hour happens about 20 times a year. The largest is 1 am on
+New Year's Day (42 calls against 9.6 expected, 4.4×); the rest are night hours
+with a low baseline. So the E4 surge is a rare but real event, comparable to
+New Year's Eve. On one 2 × 2 mi map (about 3 calls an hour), plain Poisson
+noise already gives an hour with twice the usual count 6.4% of the time. What
+makes the E4 surge different is that the *rate* doubles for the whole hour.
 
 ## Loads
 

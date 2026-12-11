@@ -1,0 +1,9 @@
+Evaluated closest_road: 12700 scored calls
+Evaluated closest_straight: 12700 scored calls
+Evaluated coverage_rule: 12700 scored calls
+Evaluated 2026-12-10-E1-D-seed0-final_model: 12700 scored calls, 300 episodes
+Evaluated 2026-12-10-E1-D-seed1-final_model: 12700 scored calls, 300 episodes
+Evaluated 2026-12-10-E1-D-seed2-final_model: 12700 scored calls, 300 episodes
+Evaluated 2026-12-10-E1-D-seed3-final_model: 12700 scored calls, 300 episodes
+Evaluated 2026-12-10-E1-D-seed4-final_model: 12700 scored calls, 300 episodes
+Evaluation results saved under runs\steady\eval-surge-E1-D-train

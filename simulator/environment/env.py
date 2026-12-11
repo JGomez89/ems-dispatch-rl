@@ -1,4 +1,4 @@
-"""Gymnasium semi-MDP: one step() = one dispatch decision. Contract: agent_interface/CONTRACT.md."""
+# Gymnasium semi-MDP: one step() = one dispatch decision. Contract: agent_interface/CONTRACT.md.
 import bisect
 import math
 
@@ -30,7 +30,7 @@ class DispatchEnv(gym.Env):
         m, load = int(r.integers(len(self.cities))), self.loads[r.integers(len(self.loads))]
         hour, sim_seed = int(r.integers(24)), int(r.integers(2**31))
         self.map_id = o.get("map_id", m)
-        self.sim = Sim(self.cities[self.map_id], o.get("load", load), o.get("start_hour", hour), sim_seed)
+        self.sim = Sim(self.cities[self.map_id], o.get("load", load), o.get("start_hour", hour), sim_seed, surge_hour=o.get("surge_hour"))
         self.call_times = [c.t for c in self.sim.calls]   # for the critic's time-to-next-call
         self.call = self.sim.advance()
         assert self.call is not None, "episode produced no dispatch decision"
@@ -50,7 +50,7 @@ class DispatchEnv(gym.Env):
         return self._obs(), reward, self.call is None, False, self._info(dt, records)
 
     def _sort_slots(self):
-        """slots[i] = unit id in slot i: free units by ETA to the call, then busy ones (ties: unit id)."""
+        # slots[i] = unit id in slot i: free units by ETA to the call, then busy ones (ties: unit id).
         s, c = self.sim, self.call
         if c is None:
             self.slots = list(range(cfg.V1_N_UNITS))
@@ -116,7 +116,7 @@ class DispatchEnv(gym.Env):
                 "critic": np.clip(crit, C.CRITIC_LOW, C.CRITIC_HIGH)}
 
     def _info(self, dt, records):
-        """closest_* are slot indices (actions); call records keep real unit ids."""
+        # closest_* are slot indices (actions); call records keep real unit ids.
         straight, road = self.sim.closest(self.call) if self.call is not None else (-1, -1)
         slot = lambda i: self.slots.index(i) if i >= 0 else -1
         return {"dt": dt, "closest_straight": slot(straight), "closest_road": slot(road), "calls": records}

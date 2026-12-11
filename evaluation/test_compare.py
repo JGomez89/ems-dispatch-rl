@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from evaluation.compare import summarise
-from evaluation.evaluate import _scenarios, coverage_rule_action
+from evaluation.evaluate import _scenarios, _surge_window, coverage_rule_action
 from simulator import simulator_config as cfg
 from simulator.agent_interface import contract as C
 
@@ -16,6 +16,14 @@ def _obs(severity, slack, coverage_lost):
         policy[slot * C.UNIT_DIM + C.UNIT_FIELDS["slack"]] = s
         policy[slot * C.UNIT_DIM + C.UNIT_FIELDS["coverage_lost"]] = c
     return {"policy": policy}
+
+
+class TestSurgeWindow(unittest.TestCase):
+    def test_keeps_surge_hour_and_the_hour_after(self):
+        records = [{"t_call": t} for t in (3599, 10800, 14000, 18000)]
+
+        self.assertEqual([r["t_call"] for r in _surge_window(records, 3)], [10800, 14000])
+        self.assertEqual(_surge_window(records, None), records)
 
 
 class TestCoverageRule(unittest.TestCase):

@@ -1,0 +1,52 @@
+{
+  "hours": 8760,
+  "mean_calls_per_hour": 15.38,
+  "variance_to_mean": 1.1,
+  "citywide_share_of_hours": {
+    "1.25": 0.17477,
+    "1.5": 0.04566,
+    "2.0": 0.00228
+  },
+  "poisson_noise_share_of_hours": {
+    "1.25": 0.1674,
+    "1.5": 0.03985,
+    "2.0": 0.00153
+  },
+  "patch_scale_poisson_share_of_hours": {
+    "1.25": 0.301,
+    "1.5": 0.1824,
+    "2.0": 0.0639
+  },
+  "largest_hours": [
+    {
+      "hour": "2025-01-01 01:00:00",
+      "calls": 42,
+      "expected": 9.6,
+      "ratio": 4.36
+    },
+    {
+      "hour": "2025-01-01 02:00:00",
+      "calls": 23,
+      "expected": 8.3,
+      "ratio": 2.78
+    },
+    {
+      "hour": "2025-01-01 05:00:00",
+      "calls": 19,
+      "expected": 7.0,
+      "ratio": 2.71
+    },
+    {
+      "hour": "2025-01-02 03:00:00",
+      "calls": 20,
+      "expected": 7.6,
+      "ratio": 2.63
+    },
+    {
+      "hour": "2025-02-13 04:00:00",
+      "calls": 17,
+      "expected": 7.1,
+      "ratio": 2.4
+    }
+  ]
+}
